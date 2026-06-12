@@ -1,0 +1,7 @@
+flask>=3.0.0
+markitdown[all]>=0.1.0
+faster-whisper>=1.0.0
+yt-dlp>=2024.1.0
+scikit-image>=0.22.0
+pillow>=10.0.0
+pytesseract>=0.3.10
