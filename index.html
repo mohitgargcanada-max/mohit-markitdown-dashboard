@@ -276,6 +276,26 @@
     .feat-ok  { color: var(--green); font-size: 13px; }
     .feat-dim { color: var(--text-faint); font-size: 13px; }
 
+    /* ── Backend selector ── */
+    .backend-select-wrap {
+      margin: 0 16px 10px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .backend-label {
+      font-size: 11px; color: var(--text-dim);
+      white-space: nowrap; font-weight: 500;
+      text-transform: uppercase; letter-spacing: 0.06em;
+    }
+    .backend-select {
+      flex: 1;
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px;
+      padding: 5px 10px; font-size: 12px;
+      font-family: var(--sans); cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .backend-select:focus { outline: none; border-color: var(--amber-dim); }
+
     /* ── Input mode tabs ── */
     .input-tabs {
       display: flex; gap: 4px;
@@ -780,6 +800,10 @@
       <div class="status-dot" id="ytdlpDot"></div>
       <span id="ytdlpText">yt-dlp…</span>
     </div>
+    <div class="status-pill" id="doclingPill" title="Docling — best for image-heavy PDFs">
+      <div class="status-dot" id="doclingDot"></div>
+      <span id="doclingText">docling…</span>
+    </div>
     <div class="header-stats" id="headerStats">—</div>
     <button class="settings-btn" onclick="toggleSettings()" title="Settings" id="settingsBtn">⚙</button>
   </div>
@@ -790,37 +814,65 @@
   <div class="settings-inner">
     <div class="settings-title">⚙ Settings</div>
 
+    <!-- Gemini Key -->
     <div class="settings-section">
-      <div class="settings-label">Anthropic API Key
-        <span class="settings-hint">Optional — only needed for Claude Vision frame analysis</span>
+      <div class="settings-label">⚡ Gemini API Key
+        <span class="settings-hint">Primary vision — cheap &amp; fast (~$0.00005/page). Get free key at aistudio.google.com</span>
+      </div>
+      <div class="api-key-row">
+        <input type="password" id="geminiKeyInput" class="api-key-input"
+               placeholder="AIza... (Google AI Studio key)" />
+        <button class="api-key-btn" onclick="saveGeminiKey()">Save</button>
+        <button class="api-key-btn clear" onclick="clearGeminiKey()">Clear</button>
+      </div>
+      <div class="api-key-status" id="geminiKeyStatus">checking...</div>
+    </div>
+
+    <!-- Claude Key -->
+    <div class="settings-section">
+      <div class="settings-label">🤖 Claude API Key
+        <span class="settings-hint">Quality reviewer — used only when Gemini output is weak (~$0.004/page)</span>
       </div>
       <div class="api-key-row">
         <input type="password" id="apiKeyInput" class="api-key-input"
-               placeholder="sk-ant-... (leave blank to skip Vision)" />
+               placeholder="sk-ant-... (Anthropic key)" />
         <button class="api-key-btn" onclick="saveApiKey()">Save</button>
         <button class="api-key-btn clear" onclick="clearApiKey()">Clear</button>
       </div>
       <div class="api-key-status" id="apiKeyStatus">checking...</div>
     </div>
 
+    <!-- Vision Cascade Settings -->
     <div class="settings-section">
-      <div class="settings-label">Without API key, the app still does:</div>
+      <div class="settings-label">Vision Cascade Settings</div>
+      <div class="setting-row" style="margin-top:8px;">
+        <span class="setting-label">Quality threshold (words)</span>
+        <input type="number" id="qualityThreshold" value="40" min="10" max="200"
+               style="width:70px; background:var(--surface2); border:1px solid var(--border);
+                      color:var(--text); border-radius:6px; padding:4px 8px; font-size:12px;" />
+      </div>
+      <div class="settings-hint" style="margin-top:6px;">
+        Pages where Gemini extracts fewer than this many words get reviewed by Claude.
+      </div>
+      <button class="api-key-btn" style="margin-top:10px;" onclick="saveVisionSettings()">Save Settings</button>
+      <div class="api-key-status" id="visionSettingsStatus"></div>
+    </div>
+
+    <!-- Cost estimate -->
+    <div class="settings-section">
+      <div class="settings-label">Estimated cost per 40-page PDF</div>
       <div class="settings-features">
-        <div class="feat-row"><span class="feat-ok">✓</span> Document conversion (PDF, DOCX, PPTX, XLSX...)</div>
-        <div class="feat-row"><span class="feat-ok">✓</span> Audio transcription (Whisper — local, free)</div>
-        <div class="feat-row"><span class="feat-ok">✓</span> Video transcription (ffmpeg + Whisper — local, free)</div>
-        <div class="feat-row"><span class="feat-ok">✓</span> OCR text extraction from video frames</div>
-        <div class="feat-row"><span class="feat-ok">✓</span> SRT-guided semantic frame selection</div>
-        <div class="feat-row"><span class="feat-dim">○</span> Claude Vision frame descriptions (needs API key)</div>
-        <div class="feat-row"><span class="feat-ok">✓</span> YouTube download + transcription (yt-dlp + Whisper)</div>
+        <div class="feat-row"><span class="feat-ok">⚡</span> Gemini Flash only: ~$0.002</div>
+        <div class="feat-row"><span class="feat-ok">⚡🤖</span> Gemini + Claude review (20%): ~$0.04</div>
+        <div class="feat-row"><span class="feat-dim">🤖</span> Claude only: ~$0.16</div>
       </div>
     </div>
 
     <div class="settings-section">
-      <div class="settings-label">Get a free API key</div>
+      <div class="settings-label">Free API keys</div>
       <div class="settings-hint" style="margin-top:4px;">
-        <a href="https://console.anthropic.com" target="_blank" style="color:var(--amber);">console.anthropic.com</a>
-        — free tier available. Or just use without it.
+        Gemini: <a href="https://aistudio.google.com" target="_blank" style="color:var(--amber);">aistudio.google.com</a> — generous free tier<br>
+        Claude: <a href="https://console.anthropic.com" target="_blank" style="color:var(--amber);">console.anthropic.com</a>
       </div>
     </div>
   </div>
@@ -925,6 +977,19 @@
     <div class="error-box" id="errorBox">
       <div class="error-title">⚠ Conversion Error</div>
       <div id="errorMsg">—</div>
+    </div>
+
+    <!-- Backend selector (docs only) -->
+    <div class="backend-select-wrap" id="backendSelectWrap" style="display:none;">
+      <span class="backend-label">PDF Engine</span>
+      <select class="backend-select" id="backendSelect">
+        <option value="auto">⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)</option>
+        <option value="3tier-opendataloader">🔬 Benchmark — OpenDataLoader + Gemini + Claude</option>
+        <option value="markitdown">📄 markitdown only (fast, text PDFs)</option>
+        <option value="docling">⚠ Docling only (slow — needs GPU)</option>
+        <option value="marker">🔍 Marker OCR only (scanned PDFs)</option>
+        <option value="vision">🤖 Claude Vision only (best quality, API cost)</option>
+      </select>
     </div>
 
     <!-- Deep Analysis toggle (video only) -->
@@ -1087,6 +1152,16 @@
         }
       }).catch(() => {});
 
+      // Docling + Marker
+      if (data.docling && data.docling.available) {
+        document.getElementById('doclingDot').className = 'status-dot ok';
+        document.getElementById('doclingText').textContent = 'docling ready';
+      } else {
+        document.getElementById('doclingDot').className = 'status-dot';
+        document.getElementById('doclingText').textContent = 'docling: not installed';
+        document.getElementById('doclingPill').title = 'pip install docling (for image PDFs)';
+      }
+
     } catch(e) {
       document.getElementById('statusDot').className = 'status-dot err';
       document.getElementById('statusText').textContent = 'Backend offline';
@@ -1164,6 +1239,9 @@
       document.getElementById('deepAnalysisCheck').checked = false;
       document.getElementById('deepSettings').style.display = 'none';
     }
+    // Show backend selector only for PDFs
+    var isPdf = ext === 'pdf';
+    document.getElementById('backendSelectWrap').style.display = isPdf ? 'flex' : 'none';
 
     var btn = document.getElementById('convertBtn');
     if (isVideo)       btn.innerHTML = '<span>&#127916;</span> Analyze Video';
@@ -1181,6 +1259,7 @@
     document.getElementById('deepAnalysisToggle').style.display = 'none';
     document.getElementById('deepAnalysisCheck').checked = false;
     document.getElementById('deepSettings').style.display = 'none';
+    document.getElementById('backendSelectWrap').style.display = 'none';
     document.querySelectorAll('.badge').forEach(function(b) { b.classList.remove('active'); });
     clearOutput(); hideError(); clearProgressLog();
   }
@@ -1242,6 +1321,9 @@
 
     try {
       setProgress(10, 'Uploading...');
+      var backend = document.getElementById('backendSelect') ? document.getElementById('backendSelect').value : 'auto';
+      if (isAudio || isVideo) backend = 'auto';  // AV always auto
+      formData.append('backend', backend);
       var res  = await fetch('/api/convert', { method: 'POST', body: formData });
       var data = await res.json();
 
@@ -1471,20 +1553,39 @@
   function toggleSettings() {
     _settingsOpen = !_settingsOpen;
     document.getElementById('settingsPanel').style.display = _settingsOpen ? 'block' : 'none';
-    if (_settingsOpen) loadApiKeyStatus();
+    if (_settingsOpen) loadAllKeyStatus();
   }
 
-  function loadApiKeyStatus() {
+  function loadAllKeyStatus() {
     fetch('/api/settings').then(function(r) { return r.json(); }).then(function(d) {
+      // Claude key
       var el = document.getElementById('apiKeyStatus');
       if (d.has_api_key) {
-        el.textContent = 'Key set: ' + d.api_key_preview + ' — Vision analysis enabled';
+        el.textContent = 'Claude key set: ' + d.api_key_preview;
         el.className = 'api-key-status ok';
-        document.getElementById('settingsBtn').style.color = 'var(--green)';
       } else {
-        el.textContent = 'No key set — Vision analysis disabled (everything else works fine)';
+        el.textContent = 'No Claude key — Gemini-only mode (no quality review)';
         el.className = 'api-key-status';
-        document.getElementById('settingsBtn').style.color = '';
+      }
+
+      // Gemini key
+      var gel = document.getElementById('geminiKeyStatus');
+      if (d.has_gemini_key) {
+        gel.textContent = 'Gemini key set: ' + d.gemini_key_preview + ' — primary vision active';
+        gel.className = 'api-key-status ok';
+      } else {
+        gel.textContent = 'No Gemini key — Claude will be used as primary (more expensive)';
+        gel.className = 'api-key-status';
+      }
+
+      // Vision settings
+      if (d.vision_settings && d.vision_settings.quality_threshold) {
+        document.getElementById('qualityThreshold').value = d.vision_settings.quality_threshold;
+      }
+
+      // Gear colour: green if either key set
+      if (d.has_api_key || d.has_gemini_key) {
+        document.getElementById('settingsBtn').style.color = 'var(--green)';
       }
     }).catch(function() {});
   }
@@ -1498,17 +1599,16 @@
     }).then(function(r) { return r.json(); }).then(function(d) {
       var el = document.getElementById('apiKeyStatus');
       if (d.success) {
-        el.textContent = key ? 'Saved! Vision analysis enabled.' : 'Key cleared.';
+        el.textContent = key ? 'Claude key saved!' : 'Claude key cleared.';
         el.className = 'api-key-status ok';
         document.getElementById('apiKeyInput').value = '';
-        document.getElementById('settingsBtn').style.color = key ? 'var(--green)' : '';
-        setTimeout(loadApiKeyStatus, 500);
+        setTimeout(loadAllKeyStatus, 300);
       } else {
         el.textContent = 'Error: ' + (d.error || 'save failed');
         el.className = 'api-key-status err';
       }
     }).catch(function() {
-      document.getElementById('apiKeyStatus').textContent = 'Save failed — backend not reachable';
+      document.getElementById('apiKeyStatus').textContent = 'Save failed';
       document.getElementById('apiKeyStatus').className = 'api-key-status err';
     });
   }
@@ -1516,6 +1616,48 @@
   function clearApiKey() {
     document.getElementById('apiKeyInput').value = '';
     saveApiKey();
+  }
+
+  function saveGeminiKey() {
+    var key = document.getElementById('geminiKeyInput').value.trim();
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({gemini_key: key})
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      var el = document.getElementById('geminiKeyStatus');
+      if (d.success) {
+        el.textContent = key ? 'Gemini key saved!' : 'Gemini key cleared.';
+        el.className = 'api-key-status ok';
+        document.getElementById('geminiKeyInput').value = '';
+        setTimeout(loadAllKeyStatus, 300);
+      } else {
+        el.textContent = 'Error: ' + (d.error || 'save failed');
+        el.className = 'api-key-status err';
+      }
+    }).catch(function() {
+      document.getElementById('geminiKeyStatus').textContent = 'Save failed';
+      document.getElementById('geminiKeyStatus').className = 'api-key-status err';
+    });
+  }
+
+  function clearGeminiKey() {
+    document.getElementById('geminiKeyInput').value = '';
+    saveGeminiKey();
+  }
+
+  function saveVisionSettings() {
+    var threshold = parseInt(document.getElementById('qualityThreshold').value) || 40;
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({vision_settings: {quality_threshold: threshold}})
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      var el = document.getElementById('visionSettingsStatus');
+      el.textContent = d.success ? 'Settings saved!' : 'Error saving';
+      el.className = 'api-key-status ' + (d.success ? 'ok' : 'err');
+      setTimeout(function() { el.textContent = ''; }, 2000);
+    });
   }
 
   // Close settings when clicking outside
@@ -1530,9 +1672,9 @@
     }
   });
 
-  // Check key status on load (to colour the gear icon)
+  // Check key status on load
   fetch('/api/settings').then(function(r) { return r.json(); }).then(function(d) {
-    if (d.has_api_key) {
+    if (d.has_api_key || d.has_gemini_key) {
       document.getElementById('settingsBtn').style.color = 'var(--green)';
     }
   }).catch(function() {});
