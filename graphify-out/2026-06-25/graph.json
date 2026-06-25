@@ -1,0 +1,2960 @@
+{
+  "directed": false,
+  "multigraph": false,
+  "graph": {
+    "hyperedges": [
+      {
+        "id": "deep_analysis_pipeline",
+        "label": "Deep Video Analysis Pipeline",
+        "nodes": [
+          "video_analyzer_transcribe_and_get_segments",
+          "video_analyzer_extract_keyframes_fast",
+          "video_analyzer_ocr_frames_parallel",
+          "video_analyzer_vision_frames_parallel"
+        ],
+        "relation": "participate_in",
+        "confidence": "EXTRACTED",
+        "confidence_score": 1.0,
+        "source_file": "video_analyzer.py"
+      },
+      {
+        "id": "async_job_system",
+        "label": "SSE Async Job System",
+        "nodes": [
+          "app_api_convert",
+          "app_api_analyze_video",
+          "app_api_youtube",
+          "index_html"
+        ],
+        "relation": "form",
+        "confidence": "INFERRED",
+        "confidence_score": 0.9,
+        "source_file": "DOCS.md"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "label": "app.py",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "app",
+      "community": 1,
+      "norm_label": "app.py"
+    },
+    {
+      "label": "_load_env()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L36",
+      "_origin": "ast",
+      "id": "app_load_env",
+      "community": 17,
+      "norm_label": "_load_env()"
+    },
+    {
+      "label": "check_markitdown()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L85",
+      "_origin": "ast",
+      "id": "app_check_markitdown",
+      "community": 9,
+      "norm_label": "check_markitdown()"
+    },
+    {
+      "label": "check_whisper()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L92",
+      "_origin": "ast",
+      "id": "app_check_whisper",
+      "community": 7,
+      "norm_label": "check_whisper()"
+    },
+    {
+      "label": "check_ffmpeg()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L101",
+      "_origin": "ast",
+      "id": "app_check_ffmpeg",
+      "community": 11,
+      "norm_label": "check_ffmpeg()"
+    },
+    {
+      "label": "check_ocr()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L114",
+      "_origin": "ast",
+      "id": "app_check_ocr",
+      "community": 9,
+      "norm_label": "check_ocr()"
+    },
+    {
+      "label": "check_docling()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L121",
+      "_origin": "ast",
+      "id": "app_check_docling",
+      "community": 9,
+      "norm_label": "check_docling()"
+    },
+    {
+      "label": "check_marker()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L128",
+      "_origin": "ast",
+      "id": "app_check_marker",
+      "community": 9,
+      "norm_label": "check_marker()"
+    },
+    {
+      "label": "_check_ytdlp()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L135",
+      "_origin": "ast",
+      "id": "app_check_ytdlp",
+      "community": 11,
+      "norm_label": "_check_ytdlp()"
+    },
+    {
+      "label": "_warm_dep_cache()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L151",
+      "_origin": "ast",
+      "id": "app_warm_dep_cache",
+      "community": 11,
+      "norm_label": "_warm_dep_cache()"
+    },
+    {
+      "label": "make_markitdown()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L159",
+      "_origin": "ast",
+      "id": "app_make_markitdown",
+      "community": 4,
+      "norm_label": "make_markitdown()"
+    },
+    {
+      "label": "transcribe_audio_file()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L170",
+      "_origin": "ast",
+      "id": "app_transcribe_audio_file",
+      "community": 7,
+      "norm_label": "transcribe_audio_file()"
+    },
+    {
+      "label": "_pdf_is_image_heavy()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L198",
+      "_origin": "ast",
+      "id": "app_pdf_is_image_heavy",
+      "community": 4,
+      "norm_label": "_pdf_is_image_heavy()"
+    },
+    {
+      "label": "_is_page_empty()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L224",
+      "_origin": "ast",
+      "id": "app_is_page_empty",
+      "community": 0,
+      "norm_label": "_is_page_empty()"
+    },
+    {
+      "label": "_split_pdf_by_page()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L265",
+      "_origin": "ast",
+      "id": "app_split_pdf_by_page",
+      "community": 0,
+      "norm_label": "_split_pdf_by_page()"
+    },
+    {
+      "label": "_get_pdf_page_count()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L322",
+      "_origin": "ast",
+      "id": "app_get_pdf_page_count",
+      "community": 0,
+      "norm_label": "_get_pdf_page_count()"
+    },
+    {
+      "label": "_render_pdf_page_to_image()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L345",
+      "_origin": "ast",
+      "id": "app_render_pdf_page_to_image",
+      "community": 0,
+      "norm_label": "_render_pdf_page_to_image()"
+    },
+    {
+      "label": "_classify_page_type()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L360",
+      "_origin": "ast",
+      "id": "app_classify_page_type",
+      "community": 16,
+      "norm_label": "_classify_page_type()"
+    },
+    {
+      "label": "_needs_claude_review()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L378",
+      "_origin": "ast",
+      "id": "app_needs_claude_review",
+      "community": 3,
+      "norm_label": "_needs_claude_review()"
+    },
+    {
+      "label": "_call_gemini_vision()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L413",
+      "_origin": "ast",
+      "id": "app_call_gemini_vision",
+      "community": 3,
+      "norm_label": "_call_gemini_vision()"
+    },
+    {
+      "label": "_call_claude_vision()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L452",
+      "_origin": "ast",
+      "id": "app_call_claude_vision",
+      "community": 3,
+      "norm_label": "_call_claude_vision()"
+    },
+    {
+      "label": "_vision_describe_page()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L519",
+      "_origin": "ast",
+      "id": "app_vision_describe_page",
+      "community": 3,
+      "norm_label": "_vision_describe_page()"
+    },
+    {
+      "label": "_marker_ocr_pages()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L569",
+      "_origin": "ast",
+      "id": "app_marker_ocr_pages",
+      "community": 0,
+      "norm_label": "_marker_ocr_pages()"
+    },
+    {
+      "label": "convert_pdf_3tier()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L607",
+      "_origin": "ast",
+      "id": "app_convert_pdf_3tier",
+      "community": 0,
+      "norm_label": "convert_pdf_3tier()"
+    },
+    {
+      "label": "convert_document()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L764",
+      "_origin": "ast",
+      "id": "app_convert_document",
+      "community": 4,
+      "norm_label": "convert_document()"
+    },
+    {
+      "label": "convert_with_pymupdf4llm()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L802",
+      "_origin": "ast",
+      "id": "app_convert_with_pymupdf4llm",
+      "community": 0,
+      "norm_label": "convert_with_pymupdf4llm()"
+    },
+    {
+      "label": "convert_with_opendataloader()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L816",
+      "_origin": "ast",
+      "id": "app_convert_with_opendataloader",
+      "community": 0,
+      "norm_label": "convert_with_opendataloader()"
+    },
+    {
+      "label": "_convert_with_markitdown()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L930",
+      "_origin": "ast",
+      "id": "app_convert_with_markitdown",
+      "community": 4,
+      "norm_label": "_convert_with_markitdown()"
+    },
+    {
+      "label": "_make_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L959",
+      "_origin": "ast",
+      "id": "app_make_job",
+      "community": 10,
+      "norm_label": "_make_job()"
+    },
+    {
+      "label": "_finish_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L966",
+      "_origin": "ast",
+      "id": "app_finish_job",
+      "community": 7,
+      "norm_label": "_finish_job()"
+    },
+    {
+      "label": "_cleanup_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L976",
+      "_origin": "ast",
+      "id": "app_cleanup_job",
+      "community": 1,
+      "norm_label": "_cleanup_job()"
+    },
+    {
+      "label": "_run_audio_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L985",
+      "_origin": "ast",
+      "id": "app_run_audio_job",
+      "community": 7,
+      "norm_label": "_run_audio_job()"
+    },
+    {
+      "label": "_run_video_audio_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1019",
+      "_origin": "ast",
+      "id": "app_run_video_audio_job",
+      "community": 7,
+      "norm_label": "_run_video_audio_job()"
+    },
+    {
+      "label": "_run_deep_analysis_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1080",
+      "_origin": "ast",
+      "id": "app_run_deep_analysis_job",
+      "community": 7,
+      "norm_label": "_run_deep_analysis_job()"
+    },
+    {
+      "label": "_run_youtube_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1112",
+      "_origin": "ast",
+      "id": "app_run_youtube_job",
+      "community": 7,
+      "norm_label": "_run_youtube_job()"
+    },
+    {
+      "label": "_stream_job()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1185",
+      "_origin": "ast",
+      "id": "app_stream_job",
+      "community": 1,
+      "norm_label": "_stream_job()"
+    },
+    {
+      "label": "_save_upload()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1211",
+      "_origin": "ast",
+      "id": "app_save_upload",
+      "community": 10,
+      "norm_label": "_save_upload()"
+    },
+    {
+      "label": "index()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1221",
+      "_origin": "ast",
+      "id": "app_index",
+      "community": 1,
+      "norm_label": "index()"
+    },
+    {
+      "label": "status()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1226",
+      "_origin": "ast",
+      "id": "app_status",
+      "community": 9,
+      "norm_label": "status()"
+    },
+    {
+      "label": "check_ytdlp_route()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1238",
+      "_origin": "ast",
+      "id": "app_check_ytdlp_route",
+      "community": 11,
+      "norm_label": "check_ytdlp_route()"
+    },
+    {
+      "label": "convert()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1243",
+      "_origin": "ast",
+      "id": "app_convert",
+      "community": 4,
+      "norm_label": "convert()"
+    },
+    {
+      "label": "convert_stream()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1301",
+      "_origin": "ast",
+      "id": "app_convert_stream",
+      "community": 1,
+      "norm_label": "convert_stream()"
+    },
+    {
+      "label": "analyze_video_route()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1306",
+      "_origin": "ast",
+      "id": "app_analyze_video_route",
+      "community": 10,
+      "norm_label": "analyze_video_route()"
+    },
+    {
+      "label": "stream_analysis()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1328",
+      "_origin": "ast",
+      "id": "app_stream_analysis",
+      "community": 1,
+      "norm_label": "stream_analysis()"
+    },
+    {
+      "label": "youtube_analyze()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1333",
+      "_origin": "ast",
+      "id": "app_youtube_analyze",
+      "community": 10,
+      "norm_label": "youtube_analyze()"
+    },
+    {
+      "label": "get_settings()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1353",
+      "_origin": "ast",
+      "id": "app_get_settings",
+      "community": 1,
+      "norm_label": "get_settings()"
+    },
+    {
+      "label": "save_settings()",
+      "file_type": "code",
+      "source_file": "app.py",
+      "source_location": "L1364",
+      "_origin": "ast",
+      "id": "app_save_settings",
+      "community": 1,
+      "norm_label": "save_settings()"
+    },
+    {
+      "label": "MarkItDown Dashboard - Local Flask Backend Run: python app.py  ->  open http://l",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "app_rationale_1",
+      "community": 1,
+      "norm_label": "markitdown dashboard - local flask backend run: python app.py  ->  open http://l"
+    },
+    {
+      "label": "Load API keys from .env file and environment variables.",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L37",
+      "_origin": "ast",
+      "id": "app_rationale_37",
+      "community": 17,
+      "norm_label": "load api keys from .env file and environment variables."
+    },
+    {
+      "label": "Heuristic: if markitdown extracts very little text from a PDF     relative to it",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L199",
+      "_origin": "ast",
+      "id": "app_rationale_199",
+      "community": 4,
+      "norm_label": "heuristic: if markitdown extracts very little text from a pdf     relative to it"
+    },
+    {
+      "label": "True if a section has no meaningful body content.     Catches: blank, image-only",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L225",
+      "_origin": "ast",
+      "id": "app_rationale_225",
+      "community": 0,
+      "norm_label": "true if a section has no meaningful body content.     catches: blank, image-only"
+    },
+    {
+      "label": "Split PDF markdown output into per-page sections using PyMuPDF.     Uses actual",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L266",
+      "_origin": "ast",
+      "id": "app_rationale_266",
+      "community": 0,
+      "norm_label": "split pdf markdown output into per-page sections using pymupdf.     uses actual"
+    },
+    {
+      "label": "Get number of pages in PDF.",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L323",
+      "_origin": "ast",
+      "id": "app_rationale_323",
+      "community": 0,
+      "norm_label": "get number of pages in pdf."
+    },
+    {
+      "label": "Render a single PDF page to base64 JPEG using PyMuPDF.     Quality=75 reduces im",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L346",
+      "_origin": "ast",
+      "id": "app_rationale_346",
+      "community": 0,
+      "norm_label": "render a single pdf page to base64 jpeg using pymupdf.     quality=75 reduces im"
+    },
+    {
+      "label": "Fast heuristic page type classification using image metadata.     Returns: 'pric",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L361",
+      "_origin": "ast",
+      "id": "app_rationale_361",
+      "community": 16,
+      "norm_label": "fast heuristic page type classification using image metadata.     returns: 'pric"
+    },
+    {
+      "label": "Quality gate: decides if Gemini output needs Claude review.     Returns True if",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L379",
+      "_origin": "ast",
+      "id": "app_rationale_379",
+      "community": 3,
+      "norm_label": "quality gate: decides if gemini output needs claude review.     returns true if"
+    },
+    {
+      "label": "Call Gemini Flash \u2014 cheap primary extraction.",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L414",
+      "_origin": "ast",
+      "id": "app_rationale_414",
+      "community": 3,
+      "norm_label": "call gemini flash \u2014 cheap primary extraction."
+    },
+    {
+      "label": "Claude vision \u2014 quality reviewer.     With gemini_draft: uses Haiku (correction",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L458",
+      "_origin": "ast",
+      "id": "app_rationale_458",
+      "community": 3,
+      "norm_label": "claude vision \u2014 quality reviewer.     with gemini_draft: uses haiku (correction"
+    },
+    {
+      "label": "Cascade vision: Gemini first \u2192 quality check \u2192 Claude review if needed.     Retu",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L526",
+      "_origin": "ast",
+      "id": "app_rationale_526",
+      "community": 3,
+      "norm_label": "cascade vision: gemini first \u2192 quality check \u2192 claude review if needed.     retu"
+    },
+    {
+      "label": "Run Marker OCR on specific pages of a PDF.     Returns dict of {page_index: text",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L570",
+      "_origin": "ast",
+      "id": "app_rationale_570",
+      "community": 0,
+      "norm_label": "run marker ocr on specific pages of a pdf.     returns dict of {page_index: text"
+    },
+    {
+      "label": "3-tier page-aware PDF pipeline:     Tier 1: Docling  \u2192 whole PDF, captures text/",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L613",
+      "_origin": "ast",
+      "id": "app_rationale_613",
+      "community": 0,
+      "norm_label": "3-tier page-aware pdf pipeline:     tier 1: docling  \u2192 whole pdf, captures text/"
+    },
+    {
+      "label": "Smart conversion router:     auto / 3tier-pymupdf   \u2192 pymupdf4llm \u2192 Gemini \u2192 Cla",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L765",
+      "_origin": "ast",
+      "id": "app_rationale_765",
+      "community": 4,
+      "norm_label": "smart conversion router:     auto / 3tier-pymupdf   \u2192 pymupdf4llm \u2192 gemini \u2192 cla"
+    },
+    {
+      "label": "CPU-only, no AI models, instant. Best for native PDFs.",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L803",
+      "_origin": "ast",
+      "id": "app_rationale_803",
+      "community": 0,
+      "norm_label": "cpu-only, no ai models, instant. best for native pdfs."
+    },
+    {
+      "label": "Rule-based, CPU-only, 60+ pages/sec. #1 accuracy benchmark.",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L817",
+      "_origin": "ast",
+      "id": "app_rationale_817",
+      "community": 0,
+      "norm_label": "rule-based, cpu-only, 60+ pages/sec. #1 accuracy benchmark."
+    },
+    {
+      "label": "Tier 1: pymupdf4llm / OpenDataLoader / markitdown \u2192 instant CPU text     Tier 3:",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L846",
+      "_origin": "ast",
+      "id": "app_rationale_846",
+      "community": 0,
+      "norm_label": "tier 1: pymupdf4llm / opendataloader / markitdown \u2192 instant cpu text     tier 3:"
+    },
+    {
+      "label": "Documents/images: converted synchronously (fast).     Audio/video: converted in",
+      "file_type": "rationale",
+      "source_file": "app.py",
+      "source_location": "L1244",
+      "_origin": "ast",
+      "id": "app_rationale_1244",
+      "community": 4,
+      "norm_label": "documents/images: converted synchronously (fast).     audio/video: converted in"
+    },
+    {
+      "label": "video_analyzer.py",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "video_analyzer",
+      "community": 2,
+      "norm_label": "video_analyzer.py"
+    },
+    {
+      "label": "FrameResult",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L48",
+      "_origin": "ast",
+      "id": "video_analyzer_frameresult",
+      "community": 2,
+      "norm_label": "frameresult"
+    },
+    {
+      "label": "TranscriptSegment",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L61",
+      "_origin": "ast",
+      "id": "video_analyzer_transcriptsegment",
+      "community": 12,
+      "norm_label": "transcriptsegment"
+    },
+    {
+      "label": "VideoAnalysisResult",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L68",
+      "_origin": "ast",
+      "id": "video_analyzer_videoanalysisresult",
+      "community": 5,
+      "norm_label": "videoanalysisresult"
+    },
+    {
+      "label": "fmt_ts()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L82",
+      "_origin": "ast",
+      "id": "video_analyzer_fmt_ts",
+      "community": 5,
+      "norm_label": "fmt_ts()"
+    },
+    {
+      "label": "image_to_base64()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L89",
+      "_origin": "ast",
+      "id": "video_analyzer_image_to_base64",
+      "community": 2,
+      "norm_label": "image_to_base64()"
+    },
+    {
+      "label": "get_video_duration()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L94",
+      "_origin": "ast",
+      "id": "video_analyzer_get_video_duration",
+      "community": 5,
+      "norm_label": "get_video_duration()"
+    },
+    {
+      "label": "_detect_gpu()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L106",
+      "_origin": "ast",
+      "id": "video_analyzer_detect_gpu",
+      "community": 8,
+      "norm_label": "_detect_gpu()"
+    },
+    {
+      "label": "_choose_whisper_model()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L117",
+      "_origin": "ast",
+      "id": "video_analyzer_choose_whisper_model",
+      "community": 8,
+      "norm_label": "_choose_whisper_model()"
+    },
+    {
+      "label": "transcribe_and_get_segments()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L133",
+      "_origin": "ast",
+      "id": "video_analyzer_transcribe_and_get_segments",
+      "community": 8,
+      "norm_label": "transcribe_and_get_segments()"
+    },
+    {
+      "label": "get_srt_frame_timestamps()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L200",
+      "_origin": "ast",
+      "id": "video_analyzer_get_srt_frame_timestamps",
+      "community": 12,
+      "norm_label": "get_srt_frame_timestamps()"
+    },
+    {
+      "label": "extract_keyframes_fast()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L234",
+      "_origin": "ast",
+      "id": "video_analyzer_extract_keyframes_fast",
+      "community": 14,
+      "norm_label": "extract_keyframes_fast()"
+    },
+    {
+      "label": "_similarity_fast()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L326",
+      "_origin": "ast",
+      "id": "video_analyzer_similarity_fast",
+      "community": 2,
+      "norm_label": "_similarity_fast()"
+    },
+    {
+      "label": "deduplicate_frames()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L338",
+      "_origin": "ast",
+      "id": "video_analyzer_deduplicate_frames",
+      "community": 2,
+      "norm_label": "deduplicate_frames()"
+    },
+    {
+      "label": "_ocr_one()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L358",
+      "_origin": "ast",
+      "id": "video_analyzer_ocr_one",
+      "community": 2,
+      "norm_label": "_ocr_one()"
+    },
+    {
+      "label": "ocr_frames_parallel()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L368",
+      "_origin": "ast",
+      "id": "video_analyzer_ocr_frames_parallel",
+      "community": 5,
+      "norm_label": "ocr_frames_parallel()"
+    },
+    {
+      "label": "_vision_one()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L379",
+      "_origin": "ast",
+      "id": "video_analyzer_vision_one",
+      "community": 2,
+      "norm_label": "_vision_one()"
+    },
+    {
+      "label": "vision_frames_parallel()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L439",
+      "_origin": "ast",
+      "id": "video_analyzer_vision_frames_parallel",
+      "community": 13,
+      "norm_label": "vision_frames_parallel()"
+    },
+    {
+      "label": "get_transcript_window()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L483",
+      "_origin": "ast",
+      "id": "video_analyzer_get_transcript_window",
+      "community": 12,
+      "norm_label": "get_transcript_window()"
+    },
+    {
+      "label": "build_markdown_report()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L494",
+      "_origin": "ast",
+      "id": "video_analyzer_build_markdown_report",
+      "community": 5,
+      "norm_label": "build_markdown_report()"
+    },
+    {
+      "label": "analyze_video()",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "source_location": "L565",
+      "_origin": "ast",
+      "id": "video_analyzer_analyze_video",
+      "community": 5,
+      "norm_label": "analyze_video()"
+    },
+    {
+      "label": "video_analyzer.py \u2014 Fast Deep Video Analysis Engine v2  Speed improvements:   1.",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_1",
+      "community": 2,
+      "norm_label": "video_analyzer.py \u2014 fast deep video analysis engine v2  speed improvements:   1."
+    },
+    {
+      "label": "Returns (has_gpu, device_string) for faster-whisper.",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L107",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_107",
+      "community": 8,
+      "norm_label": "returns (has_gpu, device_string) for faster-whisper."
+    },
+    {
+      "label": "Auto-select Whisper model:     - GPU available \u2192 large-v3 (best quality)     - C",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L118",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_118",
+      "community": 8,
+      "norm_label": "auto-select whisper model:     - gpu available \u2192 large-v3 (best quality)     - c"
+    },
+    {
+      "label": "Extract audio + transcribe. Returns (segments, language, duration).     Runs in",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L139",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_139",
+      "community": 8,
+      "norm_label": "extract audio + transcribe. returns (segments, language, duration).     runs in"
+    },
+    {
+      "label": "Pick frame timestamps at sentence boundaries from Whisper segments.     Only sel",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L204",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_204",
+      "community": 12,
+      "norm_label": "pick frame timestamps at sentence boundaries from whisper segments.     only sel"
+    },
+    {
+      "label": "Fast single-pass frame extraction combining:     1. SRT-guided timestamps (sente",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L240",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_240",
+      "community": 14,
+      "norm_label": "fast single-pass frame extraction combining:     1. srt-guided timestamps (sente"
+    },
+    {
+      "label": "Ultra-fast similarity using tiny 80x45 thumbnail pixel diff.",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L327",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_327",
+      "community": 2,
+      "norm_label": "ultra-fast similarity using tiny 80x45 thumbnail pixel diff."
+    },
+    {
+      "label": "Run OCR on all frames in parallel. Returns list of (text, word_count).",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L369",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_369",
+      "community": 5,
+      "norm_label": "run ocr on all frames in parallel. returns list of (text, word_count)."
+    },
+    {
+      "label": "Run Claude Vision on all frames in parallel using ThreadPoolExecutor.     Return",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L446",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_446",
+      "community": 13,
+      "norm_label": "run claude vision on all frames in parallel using threadpoolexecutor.     return"
+    },
+    {
+      "label": "Fast parallel pipeline:     - Whisper transcription + frame extraction run concu",
+      "file_type": "rationale",
+      "source_file": "video_analyzer.py",
+      "source_location": "L571",
+      "_origin": "ast",
+      "id": "video_analyzer_rationale_571",
+      "community": 5,
+      "norm_label": "fast parallel pipeline:     - whisper transcription + frame extraction run concu"
+    },
+    {
+      "label": "Technical Documentation",
+      "file_type": "document",
+      "source_file": "DOCS.md",
+      "id": "docs_md",
+      "community": 18,
+      "norm_label": "technical documentation"
+    },
+    {
+      "label": "MarkItDown Dashboard README",
+      "file_type": "document",
+      "source_file": "README.md",
+      "id": "readme_md",
+      "community": 19,
+      "norm_label": "markitdown dashboard readme"
+    },
+    {
+      "label": "Frontend UI",
+      "file_type": "code",
+      "source_file": "index.html",
+      "id": "index_html",
+      "community": 6,
+      "norm_label": "frontend ui"
+    },
+    {
+      "label": "Dependencies",
+      "file_type": "code",
+      "source_file": "requirements.txt",
+      "id": "requirements_txt",
+      "community": 20,
+      "norm_label": "dependencies"
+    },
+    {
+      "label": "Flask Backend",
+      "file_type": "code",
+      "source_file": "app.py",
+      "id": "app_py",
+      "community": 15,
+      "norm_label": "flask backend"
+    },
+    {
+      "label": "Video Analysis Engine",
+      "file_type": "code",
+      "source_file": "video_analyzer.py",
+      "id": "video_analyzer_py",
+      "community": 21,
+      "norm_label": "video analysis engine"
+    },
+    {
+      "label": "/api/convert",
+      "file_type": "code",
+      "source_file": "app.py",
+      "id": "app_api_convert",
+      "community": 6,
+      "norm_label": "/api/convert"
+    },
+    {
+      "label": "/api/analyze-video",
+      "file_type": "code",
+      "source_file": "app.py",
+      "id": "app_api_analyze_video",
+      "community": 6,
+      "norm_label": "/api/analyze-video"
+    },
+    {
+      "label": "/api/youtube",
+      "file_type": "code",
+      "source_file": "app.py",
+      "id": "app_api_youtube",
+      "community": 6,
+      "norm_label": "/api/youtube"
+    },
+    {
+      "label": "/api/settings",
+      "file_type": "code",
+      "source_file": "app.py",
+      "id": "app_api_settings",
+      "community": 6,
+      "norm_label": "/api/settings"
+    },
+    {
+      "label": "/api/status",
+      "file_type": "code",
+      "source_file": "app.py",
+      "id": "app_api_status",
+      "community": 15,
+      "norm_label": "/api/status"
+    },
+    {
+      "label": "MarkItDown Library",
+      "file_type": "concept",
+      "source_file": "requirements.txt",
+      "id": "markitdown",
+      "community": 6,
+      "norm_label": "markitdown library"
+    },
+    {
+      "label": "Faster Whisper",
+      "file_type": "concept",
+      "source_file": "requirements.txt",
+      "id": "faster_whisper",
+      "community": 8,
+      "norm_label": "faster whisper"
+    },
+    {
+      "label": "FFmpeg",
+      "file_type": "concept",
+      "source_file": "DOCS.md",
+      "id": "ffmpeg",
+      "community": 14,
+      "norm_label": "ffmpeg"
+    },
+    {
+      "label": "yt-dlp",
+      "file_type": "concept",
+      "source_file": "requirements.txt",
+      "id": "yt_dlp",
+      "community": 6,
+      "norm_label": "yt-dlp"
+    },
+    {
+      "label": "Claude Vision API",
+      "file_type": "concept",
+      "source_file": "DOCS.md",
+      "id": "claude_vision",
+      "community": 13,
+      "norm_label": "claude vision api"
+    }
+  ],
+  "links": [
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1306",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_analyze_video_route",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L452",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_call_claude_vision",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L413",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_call_gemini_vision",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L121",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_docling",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L101",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_ffmpeg",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L128",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_marker",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L85",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L114",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_ocr",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L92",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_whisper",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L135",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_ytdlp",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1238",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_check_ytdlp_route",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L360",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_classify_page_type",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L976",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_cleanup_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1243",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L764",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert_document",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L839",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert_pdf_3tier",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1301",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert_stream",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L930",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert_with_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L816",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert_with_opendataloader",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L802",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_convert_with_pymupdf4llm",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L966",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_finish_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L322",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_get_pdf_page_count",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1353",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_get_settings",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1221",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_index",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L224",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_is_page_empty",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L36",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_load_env",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L959",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_make_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L159",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_make_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L569",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_marker_ocr_pages",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L378",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_needs_claude_review",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L198",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_pdf_is_image_heavy",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L345",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_render_pdf_page_to_image",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L985",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_run_audio_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1080",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_run_deep_analysis_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1019",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_run_video_audio_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1112",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_run_youtube_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1364",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_save_settings",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1211",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_save_upload",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L265",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_split_pdf_by_page",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1226",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_status",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1328",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_stream_analysis",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1185",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_stream_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L170",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_transcribe_audio_file",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L519",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_vision_describe_page",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L151",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_warm_dep_cache",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1333",
+      "weight": 1.0,
+      "source": "app",
+      "target": "app_youtube_analyze",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1081",
+      "weight": 1.0,
+      "source": "app",
+      "target": "video_analyzer_analyze_video",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1",
+      "weight": 1.0,
+      "source": "app_rationale_1",
+      "target": "app",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L37",
+      "weight": 1.0,
+      "source": "app_rationale_37",
+      "target": "app_load_env",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1228",
+      "weight": 1.0,
+      "source": "app_status",
+      "target": "app_check_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L992",
+      "weight": 1.0,
+      "source": "app_run_audio_job",
+      "target": "app_check_whisper",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1032",
+      "weight": 1.0,
+      "source": "app_run_video_audio_job",
+      "target": "app_check_whisper",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1229",
+      "weight": 1.0,
+      "source": "app_status",
+      "target": "app_check_whisper",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1026",
+      "weight": 1.0,
+      "source": "app_run_video_audio_job",
+      "target": "app_check_ffmpeg",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1230",
+      "weight": 1.0,
+      "source": "app_status",
+      "target": "app_check_ffmpeg",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L152",
+      "weight": 1.0,
+      "source": "app_warm_dep_cache",
+      "target": "app_check_ffmpeg",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1231",
+      "weight": 1.0,
+      "source": "app_status",
+      "target": "app_check_ocr",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1232",
+      "weight": 1.0,
+      "source": "app_status",
+      "target": "app_check_docling",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L665",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_check_marker",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1233",
+      "weight": 1.0,
+      "source": "app_status",
+      "target": "app_check_marker",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1239",
+      "weight": 1.0,
+      "source": "app_check_ytdlp_route",
+      "target": "app_check_ytdlp",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L153",
+      "weight": 1.0,
+      "source": "app_warm_dep_cache",
+      "target": "app_check_ytdlp",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1341",
+      "weight": 1.0,
+      "source": "app_youtube_analyze",
+      "target": "app_check_ytdlp",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L932",
+      "weight": 1.0,
+      "source": "app_convert_with_markitdown",
+      "target": "app_make_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L205",
+      "weight": 1.0,
+      "source": "app_pdf_is_image_heavy",
+      "target": "app_make_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L998",
+      "weight": 1.0,
+      "source": "app_run_audio_job",
+      "target": "app_transcribe_audio_file",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1055",
+      "weight": 1.0,
+      "source": "app_run_video_audio_job",
+      "target": "app_transcribe_audio_file",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L206",
+      "weight": 1.0,
+      "source": "app_pdf_is_image_heavy",
+      "target": "app_convert",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L199",
+      "weight": 1.0,
+      "source": "app_rationale_199",
+      "target": "app_pdf_is_image_heavy",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L654",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_is_page_empty",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L225",
+      "weight": 1.0,
+      "source": "app_rationale_225",
+      "target": "app_is_page_empty",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L653",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_split_pdf_by_page",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L266",
+      "weight": 1.0,
+      "source": "app_rationale_266",
+      "target": "app_split_pdf_by_page",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L650",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_get_pdf_page_count",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L323",
+      "weight": 1.0,
+      "source": "app_rationale_323",
+      "target": "app_get_pdf_page_count",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L698",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_render_pdf_page_to_image",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L346",
+      "weight": 1.0,
+      "source": "app_rationale_346",
+      "target": "app_render_pdf_page_to_image",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L361",
+      "weight": 1.0,
+      "source": "app_rationale_361",
+      "target": "app_classify_page_type",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L379",
+      "weight": 1.0,
+      "source": "app_rationale_379",
+      "target": "app_needs_claude_review",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L538",
+      "weight": 1.0,
+      "source": "app_vision_describe_page",
+      "target": "app_needs_claude_review",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L414",
+      "weight": 1.0,
+      "source": "app_rationale_414",
+      "target": "app_call_gemini_vision",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L535",
+      "weight": 1.0,
+      "source": "app_vision_describe_page",
+      "target": "app_call_gemini_vision",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L458",
+      "weight": 1.0,
+      "source": "app_rationale_458",
+      "target": "app_call_claude_vision",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L544",
+      "weight": 1.0,
+      "source": "app_vision_describe_page",
+      "target": "app_call_claude_vision",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L699",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_vision_describe_page",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L526",
+      "weight": 1.0,
+      "source": "app_rationale_526",
+      "target": "app_vision_describe_page",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L671",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_marker_ocr_pages",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L570",
+      "weight": 1.0,
+      "source": "app_rationale_570",
+      "target": "app_marker_ocr_pages",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L790",
+      "weight": 1.0,
+      "source": "app_convert_document",
+      "target": "app_convert_pdf_3tier",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L640",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_convert_with_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L867",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_convert_with_opendataloader",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L865",
+      "weight": 1.0,
+      "source": "app_convert_pdf_3tier",
+      "target": "app_convert_with_pymupdf4llm",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L613",
+      "weight": 1.0,
+      "source": "app_rationale_613",
+      "target": "app_convert_pdf_3tier",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L846",
+      "weight": 1.0,
+      "source": "app_rationale_846",
+      "target": "app_convert_pdf_3tier",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1282",
+      "weight": 1.0,
+      "source": "app_convert",
+      "target": "app_convert_document",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L778",
+      "weight": 1.0,
+      "source": "app_convert_document",
+      "target": "app_convert_with_markitdown",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L765",
+      "weight": 1.0,
+      "source": "app_rationale_765",
+      "target": "app_convert_document",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L803",
+      "weight": 1.0,
+      "source": "app_rationale_803",
+      "target": "app_convert_with_pymupdf4llm",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L817",
+      "weight": 1.0,
+      "source": "app_rationale_817",
+      "target": "app_convert_with_opendataloader",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L933",
+      "weight": 1.0,
+      "source": "app_convert_with_markitdown",
+      "target": "app_convert",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1318",
+      "weight": 1.0,
+      "source": "app_analyze_video_route",
+      "target": "app_make_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1262",
+      "weight": 1.0,
+      "source": "app_convert",
+      "target": "app_make_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1344",
+      "weight": 1.0,
+      "source": "app_youtube_analyze",
+      "target": "app_make_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L994",
+      "weight": 1.0,
+      "source": "app_run_audio_job",
+      "target": "app_finish_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1101",
+      "weight": 1.0,
+      "source": "app_run_deep_analysis_job",
+      "target": "app_finish_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1027",
+      "weight": 1.0,
+      "source": "app_run_video_audio_job",
+      "target": "app_finish_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1143",
+      "weight": 1.0,
+      "source": "app_run_youtube_job",
+      "target": "app_finish_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1088",
+      "weight": 1.0,
+      "source": "app_run_deep_analysis_job",
+      "target": "video_analyzer_analyze_video",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1158",
+      "weight": 1.0,
+      "source": "app_run_youtube_job",
+      "target": "video_analyzer_analyze_video",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1302",
+      "weight": 1.0,
+      "source": "app_convert_stream",
+      "target": "app_stream_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1329",
+      "weight": 1.0,
+      "source": "app_stream_analysis",
+      "target": "app_stream_job",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1317",
+      "weight": 1.0,
+      "source": "app_analyze_video_route",
+      "target": "app_save_upload",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1258",
+      "weight": 1.0,
+      "source": "app_convert",
+      "target": "app_save_upload",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "app.py",
+      "source_location": "L1244",
+      "weight": 1.0,
+      "source": "app_rationale_1244",
+      "target": "app_convert",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L565",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_analyze_video",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L494",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_build_markdown_report",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L117",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_choose_whisper_model",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L338",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_deduplicate_frames",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L106",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_detect_gpu",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L234",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_extract_keyframes_fast",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L82",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_fmt_ts",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L48",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_frameresult",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L200",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_get_srt_frame_timestamps",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L483",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_get_transcript_window",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L94",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_get_video_duration",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L89",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_image_to_base64",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L368",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_ocr_frames_parallel",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L358",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_ocr_one",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L326",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_similarity_fast",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L133",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_transcribe_and_get_segments",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L61",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_transcriptsegment",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L68",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_videoanalysisresult",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L439",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_vision_frames_parallel",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L379",
+      "weight": 1.0,
+      "source": "video_analyzer",
+      "target": "video_analyzer_vision_one",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L1",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_1",
+      "target": "video_analyzer",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "generic_arg",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L200",
+      "weight": 1.0,
+      "source": "video_analyzer_get_srt_frame_timestamps",
+      "target": "video_analyzer_transcriptsegment",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "generic_arg",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L483",
+      "weight": 1.0,
+      "source": "video_analyzer_get_transcript_window",
+      "target": "video_analyzer_transcriptsegment",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "generic_arg",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L133",
+      "weight": 1.0,
+      "source": "video_analyzer_transcribe_and_get_segments",
+      "target": "video_analyzer_transcriptsegment",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "return_type",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L565",
+      "weight": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_videoanalysisresult",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "references",
+      "context": "parameter_type",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L494",
+      "weight": 1.0,
+      "source": "video_analyzer_build_markdown_report",
+      "target": "video_analyzer_videoanalysisresult",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L589",
+      "weight": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_fmt_ts",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L506",
+      "weight": 1.0,
+      "source": "video_analyzer_build_markdown_report",
+      "target": "video_analyzer_fmt_ts",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L412",
+      "weight": 1.0,
+      "source": "video_analyzer_vision_one",
+      "target": "video_analyzer_image_to_base64",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L587",
+      "weight": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_get_video_duration",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L107",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_107",
+      "target": "video_analyzer_detect_gpu",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L162",
+      "weight": 1.0,
+      "source": "video_analyzer_transcribe_and_get_segments",
+      "target": "video_analyzer_detect_gpu",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L118",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_118",
+      "target": "video_analyzer_choose_whisper_model",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L163",
+      "weight": 1.0,
+      "source": "video_analyzer_transcribe_and_get_segments",
+      "target": "video_analyzer_choose_whisper_model",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "video_analyzer.py",
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_transcribe_and_get_segments"
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L139",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_139",
+      "target": "video_analyzer_transcribe_and_get_segments",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "video_analyzer.py",
+      "source": "video_analyzer_transcribe_and_get_segments",
+      "target": "faster_whisper"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L642",
+      "weight": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_get_srt_frame_timestamps",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L204",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_204",
+      "target": "video_analyzer_get_srt_frame_timestamps",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "video_analyzer.py",
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_extract_keyframes_fast"
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "video_analyzer.py",
+      "source": "video_analyzer_extract_keyframes_fast",
+      "target": "ffmpeg"
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L240",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_240",
+      "target": "video_analyzer_extract_keyframes_fast",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L346",
+      "weight": 1.0,
+      "source": "video_analyzer_deduplicate_frames",
+      "target": "video_analyzer_similarity_fast",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L327",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_327",
+      "target": "video_analyzer_similarity_fast",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L686",
+      "weight": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_deduplicate_frames",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L693",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_ocr_frames_parallel"
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L369",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_369",
+      "target": "video_analyzer_ocr_frames_parallel",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L700",
+      "weight": 1.0,
+      "confidence_score": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_vision_frames_parallel"
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L446",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_446",
+      "target": "video_analyzer_vision_frames_parallel",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "video_analyzer.py",
+      "source": "video_analyzer_vision_frames_parallel",
+      "target": "claude_vision"
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L546",
+      "weight": 1.0,
+      "source": "video_analyzer_build_markdown_report",
+      "target": "video_analyzer_get_transcript_window",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L710",
+      "weight": 1.0,
+      "source": "video_analyzer_analyze_video",
+      "target": "video_analyzer_build_markdown_report",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "app.py",
+      "source": "app_api_analyze_video",
+      "target": "video_analyzer_analyze_video"
+    },
+    {
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "source_file": "video_analyzer.py",
+      "source_location": "L571",
+      "weight": 1.0,
+      "source": "video_analyzer_rationale_571",
+      "target": "video_analyzer_analyze_video",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "index.html",
+      "source": "index_html",
+      "target": "app_api_analyze_video"
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "index.html",
+      "source": "index_html",
+      "target": "app_api_convert"
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "index.html",
+      "source": "index_html",
+      "target": "app_api_settings"
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "index.html",
+      "source": "index_html",
+      "target": "app_api_youtube"
+    },
+    {
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "app.py",
+      "source": "app_py",
+      "target": "app_api_status"
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "app.py",
+      "source": "app_api_convert",
+      "target": "markitdown"
+    },
+    {
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "app.py",
+      "source": "app_api_youtube",
+      "target": "yt_dlp"
+    }
+  ],
+  "hyperedges": [
+    {
+      "id": "deep_analysis_pipeline",
+      "label": "Deep Video Analysis Pipeline",
+      "nodes": [
+        "video_analyzer_transcribe_and_get_segments",
+        "video_analyzer_extract_keyframes_fast",
+        "video_analyzer_ocr_frames_parallel",
+        "video_analyzer_vision_frames_parallel"
+      ],
+      "relation": "participate_in",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "video_analyzer.py"
+    },
+    {
+      "id": "async_job_system",
+      "label": "SSE Async Job System",
+      "nodes": [
+        "app_api_convert",
+        "app_api_analyze_video",
+        "app_api_youtube",
+        "index_html"
+      ],
+      "relation": "form",
+      "confidence": "INFERRED",
+      "confidence_score": 0.9,
+      "source_file": "DOCS.md"
+    }
+  ],
+  "built_at_commit": "64501b69a5576dc980f80987da19193b597a71a8"
+}

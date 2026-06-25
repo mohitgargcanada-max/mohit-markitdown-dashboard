@@ -1,0 +1,298 @@
+{
+  "communities": {
+    "0": [
+      "app_convert_pdf_3tier",
+      "app_convert_with_opendataloader",
+      "app_convert_with_pymupdf4llm",
+      "app_get_pdf_page_count",
+      "app_is_page_empty",
+      "app_marker_ocr_pages",
+      "app_rationale_225",
+      "app_rationale_266",
+      "app_rationale_323",
+      "app_rationale_346",
+      "app_rationale_570",
+      "app_rationale_613",
+      "app_rationale_803",
+      "app_rationale_817",
+      "app_rationale_846",
+      "app_render_pdf_page_to_image",
+      "app_split_pdf_by_page"
+    ],
+    "1": [
+      "app",
+      "app_cleanup_job",
+      "app_convert_stream",
+      "app_get_settings",
+      "app_index",
+      "app_rationale_1",
+      "app_save_settings",
+      "app_stream_analysis",
+      "app_stream_job"
+    ],
+    "2": [
+      "video_analyzer",
+      "video_analyzer_deduplicate_frames",
+      "video_analyzer_frameresult",
+      "video_analyzer_image_to_base64",
+      "video_analyzer_ocr_one",
+      "video_analyzer_rationale_1",
+      "video_analyzer_rationale_327",
+      "video_analyzer_similarity_fast",
+      "video_analyzer_vision_one"
+    ],
+    "3": [
+      "app_call_claude_vision",
+      "app_call_gemini_vision",
+      "app_needs_claude_review",
+      "app_rationale_379",
+      "app_rationale_414",
+      "app_rationale_458",
+      "app_rationale_526",
+      "app_vision_describe_page"
+    ],
+    "4": [
+      "app_convert",
+      "app_convert_document",
+      "app_convert_with_markitdown",
+      "app_make_markitdown",
+      "app_pdf_is_image_heavy",
+      "app_rationale_1244",
+      "app_rationale_199",
+      "app_rationale_765"
+    ],
+    "5": [
+      "video_analyzer_analyze_video",
+      "video_analyzer_build_markdown_report",
+      "video_analyzer_fmt_ts",
+      "video_analyzer_get_video_duration",
+      "video_analyzer_ocr_frames_parallel",
+      "video_analyzer_rationale_369",
+      "video_analyzer_rationale_571",
+      "video_analyzer_videoanalysisresult"
+    ],
+    "6": [
+      "app_api_analyze_video",
+      "app_api_convert",
+      "app_api_settings",
+      "app_api_youtube",
+      "index_html",
+      "markitdown",
+      "yt_dlp"
+    ],
+    "7": [
+      "app_check_whisper",
+      "app_finish_job",
+      "app_run_audio_job",
+      "app_run_deep_analysis_job",
+      "app_run_video_audio_job",
+      "app_run_youtube_job",
+      "app_transcribe_audio_file"
+    ],
+    "8": [
+      "faster_whisper",
+      "video_analyzer_choose_whisper_model",
+      "video_analyzer_detect_gpu",
+      "video_analyzer_rationale_107",
+      "video_analyzer_rationale_118",
+      "video_analyzer_rationale_139",
+      "video_analyzer_transcribe_and_get_segments"
+    ],
+    "9": [
+      "app_check_docling",
+      "app_check_marker",
+      "app_check_markitdown",
+      "app_check_ocr",
+      "app_status"
+    ],
+    "10": [
+      "app_analyze_video_route",
+      "app_make_job",
+      "app_save_upload",
+      "app_youtube_analyze"
+    ],
+    "11": [
+      "app_check_ffmpeg",
+      "app_check_ytdlp",
+      "app_check_ytdlp_route",
+      "app_warm_dep_cache"
+    ],
+    "12": [
+      "video_analyzer_get_srt_frame_timestamps",
+      "video_analyzer_get_transcript_window",
+      "video_analyzer_rationale_204",
+      "video_analyzer_transcriptsegment"
+    ],
+    "13": [
+      "claude_vision",
+      "video_analyzer_rationale_446",
+      "video_analyzer_vision_frames_parallel"
+    ],
+    "14": [
+      "ffmpeg",
+      "video_analyzer_extract_keyframes_fast",
+      "video_analyzer_rationale_240"
+    ],
+    "15": [
+      "app_api_status",
+      "app_py"
+    ],
+    "16": [
+      "app_classify_page_type",
+      "app_rationale_361"
+    ],
+    "17": [
+      "app_load_env",
+      "app_rationale_37"
+    ],
+    "18": [
+      "docs_md"
+    ],
+    "19": [
+      "readme_md"
+    ],
+    "20": [
+      "requirements_txt"
+    ],
+    "21": [
+      "video_analyzer_py"
+    ]
+  },
+  "cohesion": {
+    "0": 0.11764705882352941,
+    "1": 0.2777777777777778,
+    "2": 0.2777777777777778,
+    "3": 0.25,
+    "4": 0.32142857142857145,
+    "5": 0.32142857142857145,
+    "6": 0.2857142857142857,
+    "7": 0.38095238095238093,
+    "8": 0.2857142857142857,
+    "9": 0.4,
+    "10": 0.5,
+    "11": 0.5,
+    "12": 0.5,
+    "13": 0.6666666666666666,
+    "14": 0.6666666666666666,
+    "15": 1.0,
+    "16": 1.0,
+    "17": 1.0,
+    "18": 1.0,
+    "19": 1.0,
+    "20": 1.0,
+    "21": 1.0
+  },
+  "gods": [
+    {
+      "id": "video_analyzer_analyze_video",
+      "label": "analyze_video()",
+      "degree": 16
+    },
+    {
+      "id": "app_convert_pdf_3tier",
+      "label": "convert_pdf_3tier()",
+      "degree": 14
+    },
+    {
+      "id": "app_status",
+      "label": "status()",
+      "degree": 7
+    },
+    {
+      "id": "app_convert",
+      "label": "convert()",
+      "degree": 7
+    },
+    {
+      "id": "video_analyzer_transcribe_and_get_segments",
+      "label": "transcribe_and_get_segments()",
+      "degree": 7
+    },
+    {
+      "id": "app_vision_describe_page",
+      "label": "_vision_describe_page()",
+      "degree": 6
+    },
+    {
+      "id": "app_convert_document",
+      "label": "convert_document()",
+      "degree": 5
+    },
+    {
+      "id": "app_convert_with_markitdown",
+      "label": "_convert_with_markitdown()",
+      "degree": 5
+    },
+    {
+      "id": "app_finish_job",
+      "label": "_finish_job()",
+      "degree": 5
+    },
+    {
+      "id": "app_run_video_audio_job",
+      "label": "_run_video_audio_job()",
+      "degree": 5
+    }
+  ],
+  "surprises": [
+    {
+      "source": "transcribe_and_get_segments()",
+      "target": "Faster Whisper",
+      "source_files": [
+        "video_analyzer.py",
+        "requirements.txt"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "crosses file types (code \u2194 doc); connects across different repos/directories; peripheral node `Faster Whisper` unexpectedly reaches hub `transcribe_and_get_segments()`"
+    },
+    {
+      "source": "extract_keyframes_fast()",
+      "target": "FFmpeg",
+      "source_files": [
+        "video_analyzer.py",
+        "DOCS.md"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "crosses file types (code \u2194 doc); connects across different repos/directories"
+    },
+    {
+      "source": "vision_frames_parallel()",
+      "target": "Claude Vision API",
+      "source_files": [
+        "video_analyzer.py",
+        "DOCS.md"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "crosses file types (code \u2194 doc); connects across different repos/directories"
+    },
+    {
+      "source": "/api/analyze-video",
+      "target": "analyze_video()",
+      "source_files": [
+        "app.py",
+        "video_analyzer.py"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "connects across different repos/directories; bridges separate communities; peripheral node `/api/analyze-video` unexpectedly reaches hub `analyze_video()`"
+    },
+    {
+      "source": "Frontend UI",
+      "target": "/api/analyze-video",
+      "source_files": [
+        "index.html",
+        "app.py"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "crosses file types (doc \u2194 code); connects across different repos/directories"
+    }
+  ],
+  "tokens": {
+    "input": 15111,
+    "output": 1481
+  }
+}
