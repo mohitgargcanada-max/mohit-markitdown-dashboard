@@ -5,17 +5,25 @@ echo   Installing MarkItDown Dashboard deps
 echo =========================================
 echo.
 
-echo [1/4] markitdown (all formats)...
-pip install "markitdown[all]" --quiet
+if not exist ".venv\Scripts\python.exe" (
+    echo Creating local Python 3.12 virtual environment...
+    py -3.12 -m venv .venv
+    if errorlevel 1 (
+        echo [ERROR] Python 3.12 not found. Install Python 3.12 or run: py -0p
+        pause
+        exit /b 1
+    )
+)
 
-echo [2/4] Flask...
-pip install flask --quiet
+set "PY=.venv\Scripts\python.exe"
 
-echo [3/4] Whisper (audio/video transcription)...
-pip install faster-whisper --quiet
-
-echo [4/4] yt-dlp (YouTube support)...
-pip install yt-dlp --quiet
+echo Installing requirements.txt into .venv...
+"%PY%" -m pip install -r requirements.txt
+if errorlevel 1 (
+    echo [ERROR] Dependency install failed.
+    pause
+    exit /b 1
+)
 
 echo.
 echo =========================================
@@ -23,6 +31,6 @@ echo   Optional extras (for frame analysis):
 echo   pip install scikit-image pytesseract
 echo =========================================
 echo.
-echo All done! Now run: python app.py
+echo All done! Now run: .venv\Scripts\python.exe app.py
 echo.
 pause

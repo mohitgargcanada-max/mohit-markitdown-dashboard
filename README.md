@@ -48,7 +48,8 @@ python --version
 ```powershell
 git clone https://github.com/YOUR_USERNAME/markitdown-dashboard.git
 cd markitdown-dashboard
-pip install -r requirements.txt
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ### 3. Install system tools
@@ -71,7 +72,7 @@ pip install pytesseract
 ### 4. Run
 
 ```powershell
-python app.py
+.\.venv\Scripts\python.exe app.py
 ```
 
 Then open **http://localhost:5000** in your browser.
