@@ -18,6 +18,9 @@ different tools:
 
 - `auto` / `3tier-pymupdf`: PyMuPDF4LLM first, then image-page vision fallback.
 - `3tier-opendataloader`: OpenDataLoader first, then image-page vision fallback.
+- `3tier-mineru`: MinerU local parser first, then image-page vision fallback.
+  This explicit option reports an install message when MinerU is unavailable;
+  it does not silently change the original default pipeline.
 - `markitdown`: direct MarkItDown conversion.
 - `docling`: direct Docling path; useful to keep, but slow on CPU.
 - `marker`: direct Marker OCR path.
@@ -44,6 +47,8 @@ Implemented here:
 - Job IDs use random tokens instead of timestamps.
 - Each upload gets a private temporary directory and cleanup removes that
   directory after the job completes.
+- MinerU can be selected as an optional local PDF parser when installed in the
+  app virtual environment.
 - Long processing commands default to no timeout. Set
   `MARKITDOWN_PROCESS_TIMEOUT_SEC=<seconds>` only if you want an operational
   safety cutoff.

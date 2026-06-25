@@ -69,6 +69,12 @@ winget install ffmpeg
 pip install pytesseract
 ```
 
+**MinerU** (optional, adds the "MinerU + Gemini + Claude Vision" PDF engine):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "mineru[all]"
+```
+
 ### 4. Run
 
 ```powershell

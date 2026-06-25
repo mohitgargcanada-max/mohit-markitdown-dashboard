@@ -804,6 +804,10 @@
       <div class="status-dot" id="doclingDot"></div>
       <span id="doclingText">docling…</span>
     </div>
+    <div class="status-pill" id="mineruPill" title="MinerU — optional local PDF parser">
+      <div class="status-dot" id="mineruDot"></div>
+      <span id="mineruText">mineru…</span>
+    </div>
     <div class="header-stats" id="headerStats">—</div>
     <button class="settings-btn" onclick="toggleSettings()" title="Settings" id="settingsBtn">⚙</button>
   </div>
@@ -985,6 +989,7 @@
       <select class="backend-select" id="backendSelect">
         <option value="auto">⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)</option>
         <option value="3tier-opendataloader">🔬 Benchmark — OpenDataLoader + Gemini + Claude</option>
+        <option value="3tier-mineru">🧠 MinerU + Gemini + Claude Vision</option>
         <option value="markitdown">📄 markitdown only (fast, text PDFs)</option>
         <option value="docling">⚠ Docling only (slow — needs GPU)</option>
         <option value="marker">🔍 Marker OCR only (scanned PDFs)</option>
@@ -1152,7 +1157,7 @@
         }
       }).catch(() => {});
 
-      // Docling + Marker
+      // Optional PDF engines
       if (data.docling && data.docling.available) {
         document.getElementById('doclingDot').className = 'status-dot ok';
         document.getElementById('doclingText').textContent = 'docling ready';
@@ -1160,6 +1165,15 @@
         document.getElementById('doclingDot').className = 'status-dot';
         document.getElementById('doclingText').textContent = 'docling: not installed';
         document.getElementById('doclingPill').title = 'pip install docling (for image PDFs)';
+      }
+      if (data.mineru && data.mineru.available) {
+        document.getElementById('mineruDot').className = 'status-dot ok';
+        document.getElementById('mineruText').textContent = 'mineru ready';
+        document.getElementById('mineruPill').title = data.mineru.cli || 'MinerU ready';
+      } else {
+        document.getElementById('mineruDot').className = 'status-dot';
+        document.getElementById('mineruText').textContent = 'mineru: not installed';
+        document.getElementById('mineruPill').title = 'Optional: .\\.venv\\Scripts\\python.exe -m pip install "mineru[all]"';
       }
 
     } catch(e) {

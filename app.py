@@ -148,6 +148,10 @@ def check_marker():
     except ImportError:
         return {"available": False}
 
+def check_mineru():
+    cli = _mineru_cli_path()
+    return {"available": bool(cli), "cli": str(cli) if cli else ""}
+
 def _check_ytdlp():
     with _dep_lock:
         if "ytdlp" in _dep_cache:
@@ -785,6 +789,7 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "") ->
     Smart conversion router:
     auto / 3tier-pymupdf   → pymupdf4llm → Gemini → Claude (default, fast CPU)
     3tier-opendataloader   → OpenDataLoader → Gemini → Claude (benchmark)
+    3tier-mineru           → MinerU local pipeline → Gemini → Claude
     markitdown             → markitdown only (text PDFs)
     docling                → Docling only (WARNING: slow on CPU, needs GPU)
     marker                 → Marker OCR only
@@ -809,6 +814,11 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "") ->
         return convert_pdf_3tier(
             filepath, api_key=api_key,
             gemini_key=_gemini_api_key, tier1="opendataloader"
+        )
+    if backend == "3tier-mineru":
+        return convert_pdf_3tier(
+            filepath, api_key=api_key,
+            gemini_key=_gemini_api_key, tier1="mineru"
         )
     # Default: auto / 3tier-pymupdf
     return convert_pdf_3tier(
@@ -854,6 +864,46 @@ def convert_with_opendataloader(filepath: str) -> tuple[bool, str]:
         return False, f"OpenDataLoader error: {e}"
 
 
+def _mineru_cli_path():
+    local_cli = Path(sys.executable).parent / ("mineru.exe" if os.name == "nt" else "mineru")
+    if local_cli.exists():
+        return local_cli
+    found = shutil.which("mineru")
+    return Path(found) if found else None
+
+
+def convert_with_mineru(filepath: str) -> tuple[bool, str]:
+    """Local CPU-friendly MinerU pipeline backend. Optional dependency."""
+    cli = _mineru_cli_path()
+    if not cli:
+        return False, "MinerU not installed. Run: .\\.venv\\Scripts\\python.exe -m pip install \"mineru[all]\""
+
+    out_dir = tempfile.mkdtemp(prefix="mineru_parse_", dir=UPLOAD_FOLDER)
+    try:
+        r = subprocess.run(
+            [str(cli), "-p", filepath, "-o", out_dir, "-b", "pipeline"],
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
+        )
+        if r.returncode != 0:
+            err = (r.stderr or r.stdout or "MinerU failed.").strip()
+            return False, err.splitlines()[-1] if err else "MinerU failed."
+
+        md_files = sorted(
+            Path(out_dir).rglob("*.md"),
+            key=lambda p: p.stat().st_size,
+            reverse=True,
+        )
+        if not md_files:
+            return False, "MinerU produced no Markdown output."
+
+        content = md_files[0].read_text(encoding="utf-8", errors="replace").strip()
+        return (True, content) if content else (False, "MinerU Markdown output was empty.")
+    except Exception as e:
+        return False, f"MinerU error: {e}"
+    finally:
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+
 # ── 3-tier pipeline with selectable Tier 1 ───────────────────────────────────
 def convert_pdf_3tier(
     filepath: str,
@@ -863,7 +913,7 @@ def convert_pdf_3tier(
     progress_cb=None
 ) -> tuple[bool, str]:
     """
-    Tier 1: pymupdf4llm / OpenDataLoader / markitdown → instant CPU text
+    Tier 1: pymupdf4llm / OpenDataLoader / MinerU / markitdown → CPU text
     Tier 3: Gemini Flash → Claude review (image-only pages only)
     """
     def p(msg):
@@ -877,17 +927,26 @@ def convert_pdf_3tier(
         pass
 
     # ── Tier 1 ───────────────────────────────────────────────────────────────
-    labels = {"pymupdf4llm": "PyMuPDF4LLM", "opendataloader": "OpenDataLoader", "markitdown": "markitdown"}
+    labels = {
+        "pymupdf4llm": "PyMuPDF4LLM",
+        "opendataloader": "OpenDataLoader",
+        "mineru": "MinerU",
+        "markitdown": "markitdown",
+    }
     p(f"Tier 1: {labels.get(tier1, tier1)} — fast CPU extraction...")
 
     if tier1 == "pymupdf4llm":
         ok1, content1 = convert_with_pymupdf4llm(filepath)
     elif tier1 == "opendataloader":
         ok1, content1 = convert_with_opendataloader(filepath)
+    elif tier1 == "mineru":
+        ok1, content1 = convert_with_mineru(filepath)
     else:
         ok1, content1 = _convert_with_markitdown(filepath)
 
     if not ok1:
+        if tier1 == "mineru":
+            return False, content1
         p(f"  {tier1} failed, falling back to markitdown...")
         ok1, content1 = _convert_with_markitdown(filepath)
 
@@ -1268,6 +1327,7 @@ def status():
         "ocr":      check_ocr(),
         "docling":  check_docling(),
         "marker":   check_marker(),
+        "mineru":   check_mineru(),
     })
 
 
