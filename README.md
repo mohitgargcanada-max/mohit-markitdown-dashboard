@@ -2,6 +2,8 @@
 
 A local web application that converts documents, audio, and video into clean Markdown. Runs entirely on your machine — no cloud required for core features.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend routing notes, and MinerU-inspired hardening decisions.
+
 ![Status](https://img.shields.io/badge/status-active-brightgreen) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 ---

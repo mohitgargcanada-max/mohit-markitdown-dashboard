@@ -43,6 +43,20 @@ OCR_WORKERS         = 4      # parallel Tesseract calls
 MIN_SRT_GAP_SEC     = 4.0    # minimum gap between SRT-guided frames
 
 
+def _optional_timeout_env(name: str):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds > 0 else None
+
+
+PROCESS_TIMEOUT = _optional_timeout_env("MARKITDOWN_PROCESS_TIMEOUT_SEC")
+
+
 # ── Data structures ───────────────────────────────────────────────────────────
 @dataclass
 class FrameResult:
@@ -149,7 +163,7 @@ def transcribe_and_get_segments(
         subprocess.run(
             ["ffmpeg", "-y", "-i", video_path, "-vn",
              "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", audio_path],
-            capture_output=True, timeout=None
+            capture_output=True, timeout=PROCESS_TIMEOUT
         )
     except Exception as e:
         p(f"Audio extraction failed: {e}")
@@ -257,7 +271,7 @@ def extract_keyframes_fast(
                 subprocess.run(
                     ["ffmpeg", "-y", "-ss", str(ts), "-i", video_path,
                      "-frames:v", "1", "-q:v", "3", out_path],
-                    capture_output=True, timeout=15
+                    capture_output=True, timeout=PROCESS_TIMEOUT
                 )
                 if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
                     key = int(ts)
@@ -290,7 +304,7 @@ def extract_keyframes_fast(
              "-vsync", "vfr",
              "-q:v", "3",
              os.path.join(combined_dir, "frame_%08d.jpg")],
-            capture_output=True, text=True, timeout=None
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
         )
         pts_times = re.findall(r"pts_time:([\d.]+)", r.stderr)
         ffiles    = sorted(Path(combined_dir).glob("frame_*.jpg"))
@@ -308,7 +322,7 @@ def extract_keyframes_fast(
                  "-vf", f"fps=1/{interval}",
                  "-q:v", "3",
                  os.path.join(combined_dir, "fb_%08d.jpg")],
-                capture_output=True, timeout=None
+                capture_output=True, timeout=PROCESS_TIMEOUT
             )
             for i, fpath in enumerate(sorted(Path(combined_dir).glob("fb_*.jpg"))):
                 ts  = i * interval
@@ -653,7 +667,7 @@ def analyze_video(
                         subprocess.run(
                             ["ffmpeg", "-y", "-ss", str(ts), "-i", video_path,
                              "-frames:v", "1", "-q:v", "3", out],
-                            capture_output=True, timeout=10
+                            capture_output=True, timeout=PROCESS_TIMEOUT
                         )
                         if os.path.exists(out) and os.path.getsize(out) > 0:
                             return (ts, out, "srt")

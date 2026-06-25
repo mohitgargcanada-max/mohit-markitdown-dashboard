@@ -1,0 +1,55 @@
+# MarkItDown Dashboard Architecture
+
+CPU-first local dashboard for converting documents, audio, video, and YouTube
+sources into Markdown.
+
+## Design Rules
+
+- Keep all tested conversion options available.
+- Do not add artificial upload or file-size limits.
+- Default to CPU-friendly paths for laptop use.
+- Treat GPU-heavy tooling as optional only.
+- Port useful orchestration ideas from MinerU without replacing this app.
+
+## Conversion Backends
+
+The PDF router keeps separate options because different files perform better with
+different tools:
+
+- `auto` / `3tier-pymupdf`: PyMuPDF4LLM first, then image-page vision fallback.
+- `3tier-opendataloader`: OpenDataLoader first, then image-page vision fallback.
+- `markitdown`: direct MarkItDown conversion.
+- `docling`: direct Docling path; useful to keep, but slow on CPU.
+- `marker`: direct Marker OCR path.
+- `vision`: direct per-page vision path.
+
+Non-PDF documents continue through MarkItDown.
+
+## MinerU-Inspired Hardening
+
+MinerU has strong production orchestration patterns. The parts worth carrying
+into this app are:
+
+- explicit backend routing instead of hidden fallthroughs;
+- unique task names and job IDs;
+- per-task temporary workspace cleanup;
+- clear task status and progress streaming;
+- optional process timeouts through configuration, not hard file limits;
+- safe output rendering in the browser preview.
+
+Implemented here:
+
+- Browser preview escapes converted Markdown before rendering HTML.
+- Preview links allow only `http`, `https`, `mailto`, and relative URLs.
+- Job IDs use random tokens instead of timestamps.
+- Each upload gets a private temporary directory and cleanup removes that
+  directory after the job completes.
+- Long processing commands default to no timeout. Set
+  `MARKITDOWN_PROCESS_TIMEOUT_SEC=<seconds>` only if you want an operational
+  safety cutoff.
+
+## Local Security Notes
+
+This app is intended for trusted local use on `127.0.0.1`. API keys can be saved
+to `.env` for convenience. Prefer environment variables if the app is ever used
+in a shared machine or networked setting.

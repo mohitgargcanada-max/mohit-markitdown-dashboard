@@ -16,6 +16,8 @@ import threading
 import queue
 import json
 import time
+import secrets
+import shutil
 from pathlib import Path
 from flask import Flask, request, jsonify, send_from_directory, Response, stream_with_context
 
@@ -64,6 +66,20 @@ app.config['MAX_FORM_PARTS']     = 10000  # Allow large multipart uploads
 
 # ── Config ────────────────────────────────────────────────────────────────────
 UPLOAD_FOLDER = tempfile.mkdtemp(prefix="markitdown_")
+
+
+def _optional_timeout_env(name: str):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    return seconds if seconds > 0 else None
+
+
+PROCESS_TIMEOUT = _optional_timeout_env("MARKITDOWN_PROCESS_TIMEOUT_SEC")
 
 ALLOWED_EXTENSIONS = {
     ".pdf", ".docx", ".doc", ".pptx", ".ppt",
@@ -604,13 +620,16 @@ def _marker_ocr_pages(filepath: str, page_indices: list[int]) -> dict[int, str]:
     return results
 
 
-def convert_pdf_3tier(
+def _convert_pdf_3tier_legacy_shadowed(
     filepath: str,
     api_key: str = "",
     gemini_key: str = "",
     progress_cb=None
 ) -> tuple[bool, str]:
     """
+    Legacy implementation kept private after the selectable CPU-first
+    convert_pdf_3tier() below became the active router target.
+
     3-tier page-aware PDF pipeline:
     Tier 1: Docling  → whole PDF, captures text/tables
     Tier 2: Marker   → OCR on image-only pages
@@ -824,7 +843,7 @@ def convert_with_opendataloader(filepath: str) -> tuple[bool, str]:
         try:
             r = subprocess.run(
                 [sys.executable, "-m", "opendataloader", filepath, "--format", "markdown"],
-                capture_output=True, text=True, timeout=None
+                capture_output=True, text=True, timeout=PROCESS_TIMEOUT
             )
             if r.returncode == 0 and r.stdout.strip():
                 return True, r.stdout
@@ -942,7 +961,7 @@ def _convert_with_markitdown(filepath: str) -> tuple[bool, str]:
     try:
         r = subprocess.run(
             [sys.executable, "-m", "markitdown", filepath],
-            capture_output=True, text=True, timeout=None
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
         )
         if r.returncode == 0 and r.stdout.strip():
             return True, r.stdout
@@ -957,14 +976,21 @@ _jobs_lock = threading.Lock()
 
 
 def _make_job(label=""):
-    job_id = f"job_{int(time.time()*1000)}_{label}"
     with _jobs_lock:
+        while True:
+            job_id = f"job_{secrets.token_urlsafe(12)}_{label}"
+            if job_id not in _jobs:
+                break
         _jobs[job_id] = {"queue": queue.Queue(), "done": False}
     return job_id
 
 
 def _finish_job(job_id, success, markdown=None, error=None, stats=None):
-    q = _jobs[job_id]["queue"]
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+    if not job:
+        return
+    q = job["queue"]
     if success:
         q.put({"type": "done", "markdown": markdown, "stats": stats})
     else:
@@ -979,6 +1005,20 @@ def _cleanup_job(job_id, delay=60):
         with _jobs_lock:
             _jobs.pop(job_id, None)
     threading.Thread(target=_do, daemon=True).start()
+
+
+def _cleanup_upload_path(path: str):
+    """Remove one uploaded file and its per-upload temp directory."""
+    try:
+        p = Path(path)
+        parent = p.parent
+        root = Path(UPLOAD_FOLDER).resolve()
+        if p.exists():
+            p.unlink()
+        if parent.resolve().is_relative_to(root) and parent.resolve() != root:
+            shutil.rmtree(parent, ignore_errors=True)
+    except Exception:
+        pass
 
 
 # ── Background: audio transcription ──────────────────────────────────────────
@@ -1011,8 +1051,7 @@ def _run_audio_job(job_id: str, audio_path: str):
     except Exception as e:
         _finish_job(job_id, False, error=str(e))
     finally:
-        try: os.remove(audio_path)
-        except: pass
+        _cleanup_upload_path(audio_path)
 
 
 # ── Background: video transcription (audio-only, no frame analysis) ───────────
@@ -1040,7 +1079,7 @@ def _run_video_audio_job(job_id: str, video_path: str, filename: str):
             subprocess.run(
                 ["ffmpeg", "-y", "-i", video_path, "-vn",
                  "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", audio_path],
-                capture_output=True, timeout=None
+                capture_output=True, timeout=PROCESS_TIMEOUT
             )
         except FileNotFoundError:
             _finish_job(job_id, False, error="ffmpeg not found on PATH.")
@@ -1072,8 +1111,7 @@ def _run_video_audio_job(job_id: str, video_path: str, filename: str):
     except Exception as e:
         _finish_job(job_id, False, error=str(e))
     finally:
-        try: os.remove(video_path)
-        except: pass
+        _cleanup_upload_path(video_path)
 
 
 # ── Background: deep video analysis ──────────────────────────────────────────
@@ -1104,8 +1142,7 @@ def _run_deep_analysis_job(job_id: str, video_path: str, filename: str):
     except Exception as e:
         _finish_job(job_id, False, error=str(e))
     finally:
-        try: os.remove(video_path)
-        except: pass
+        _cleanup_upload_path(video_path)
 
 
 # ── Background: YouTube download + analyse ───────────────────────────────────
@@ -1123,7 +1160,7 @@ def _run_youtube_job(job_id: str, url: str):
         progress("Fetching video info...", 3)
         title_r = subprocess.run(
             [sys.executable, "-m", "yt_dlp", "--print", "%(title)s", "--no-playlist", url],
-            capture_output=True, text=True, timeout=30
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
         )
         raw_title  = title_r.stdout.strip() or "YouTube Video"
         safe_title = re.sub(r'[\\/*?:"<>|]', "_", raw_title)[:80]
@@ -1135,7 +1172,7 @@ def _run_youtube_job(job_id: str, url: str):
              "--format", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
              "--merge-output-format", "mp4",
              "--no-playlist", "--output", out_tmpl, url],
-            capture_output=True, text=True, timeout=None
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
         )
 
         if dl.returncode != 0:
@@ -1209,9 +1246,9 @@ def _stream_job(job_id: str):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 def _save_upload(file) -> str:
-    uid       = int(time.time() * 1000)
+    upload_dir = tempfile.mkdtemp(prefix="upload_", dir=UPLOAD_FOLDER)
     safe_name = re.sub(r'[^\w.\-]', '_', Path(file.filename).name)
-    tmp_path  = os.path.join(UPLOAD_FOLDER, f"{uid}_{safe_name}")
+    tmp_path  = os.path.join(upload_dir, safe_name or f"upload_{secrets.token_hex(6)}")
     file.save(tmp_path)
     return tmp_path
 
@@ -1280,8 +1317,7 @@ def convert():
     # Documents / images — synchronous (usually fast)
     backend = request.form.get("backend", "auto")
     success, content = convert_document(tmp_path, backend=backend, api_key=_api_key)
-    try: os.remove(tmp_path)
-    except: pass
+    _cleanup_upload_path(tmp_path)
 
     if success:
         return jsonify({

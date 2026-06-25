@@ -1495,11 +1495,11 @@
 
   /* ── Markdown renderer ── */
   function renderMarkdown(md) {
-    function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-    var html = md.replace(/```[\s\S]*?```/g, function(b) {
+    var html = esc(md).replace(/```[\s\S]*?```/g, function(b) {
       var inner = b.replace(/^```[^\n]*\n/, '').replace(/\n```$/, '');
-      return '<pre><code>' + esc(inner) + '</code></pre>';
+      return '<pre><code>' + inner + '</code></pre>';
     });
 
     html = html.replace(/(\|.+\|\n)+/g, function(table) {
@@ -1539,12 +1539,28 @@
   }
 
   function inlineMd(text) {
-    function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function escAttr(s) {
+      return String(s || '')
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+    function safeUrl(url) {
+      var raw = String(url || '').trim();
+      var lower = raw.toLowerCase();
+      if (/^(https?:|mailto:)/.test(lower) || /^[#\/.]/.test(raw)) return raw;
+      return '';
+    }
     return text
-      .replace(/`([^`]+)`/g, function(_,c) { return '<code>' + esc(c) + '</code>'; })
+      .replace(/`([^`]+)`/g, function(_,c) { return '<code>' + c + '</code>'; })
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(_, label, url) {
+        var href = safeUrl(url);
+        return href ? '<a href="' + escAttr(href) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+      });
   }
 
   /* ── Settings ── */
