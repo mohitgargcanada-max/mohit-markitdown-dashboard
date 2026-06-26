@@ -58,3 +58,10 @@ Implemented here:
 This app is intended for trusted local use on `127.0.0.1`. API keys can be saved
 to `.env` for convenience. Prefer environment variables if the app is ever used
 in a shared machine or networked setting.
+
+## Future Backlog
+
+- `baidu/Unlimited-OCR`: promising long-horizon OCR research for scanned or
+  image-heavy PDFs, but keep it out of the local laptop workflow for now. Current
+  setup expects NVIDIA GPU/CUDA or an SGLang GPU server. Revisit only as an
+  optional remote/GPU backend, not as a default or CPU-local parser.
