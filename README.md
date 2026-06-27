@@ -77,14 +77,6 @@ pip install pytesseract
 
 MinerU PDF conversion uses the same streamed background job flow as the other file engines because CPU-only parsing can take several minutes on larger PDFs.
 
-**Docling** (optional, direct PDF engine; very slow on CPU):
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install docling
-```
-
-Docling is intentionally not installed by `requirements.txt` because it can be heavy and slow on a laptop without GPU. Use it only when you explicitly want to compare the direct Docling path.
-
 ### 4. Run
 
 ```powershell
@@ -221,7 +213,6 @@ The header shows live status pills for all components:
 | faster-whisper | Whisper available | `pip install faster-whisper` |
 | ffmpeg | ffmpeg on PATH | `winget install ffmpeg` |
 | yt-dlp | yt-dlp available | `pip install yt-dlp` |
-| docling | Optional direct PDF engine installed | `.\.venv\Scripts\python.exe -m pip install docling` |
 | mineru | Optional MinerU PDF engine installed | `.\.venv\Scripts\python.exe -m pip install "mineru[all]"` |
 
 The ⚙ gear icon turns green when an Anthropic API key is configured.

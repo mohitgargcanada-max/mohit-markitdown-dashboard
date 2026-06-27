@@ -19,6 +19,5 @@ opendataloader-pdf       # Benchmark alternative
 pymupdf>=1.24.0          # Required for Vision tier page rendering
 
 # Optional slower PDF backends (NOT recommended on CPU without GPU)
-# docling>=2.0.0          # WARNING: very slow on CPU (minutes/page)
 # marker-pdf>=1.0.0       # OCR for scanned PDFs, moderate speed
 # mineru[all]             # Optional local parser; install only if you want MinerU engine

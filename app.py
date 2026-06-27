@@ -134,17 +134,6 @@ def check_ocr():
     except ImportError:
         return {"available": False}
 
-def check_docling():
-    try:
-        from docling.document_converter import DocumentConverter  # noqa
-        return {"available": True}
-    except ImportError:
-        return {
-            "available": False,
-            "optional": True,
-            "install_hint": ".\\.venv\\Scripts\\python.exe -m pip install docling",
-        }
-
 def check_marker():
     try:
         import marker  # noqa
@@ -239,7 +228,7 @@ def _pdf_is_image_heavy(filepath: str) -> bool:
 
 # ── 3-Tier Page-Aware PDF Pipeline ───────────────────────────────────────────
 #
-# Tier 1: Docling  — whole PDF, captures text + tables + structure
+# Tier 1: markitdown — whole PDF, captures text + tables + structure
 # Tier 2: Marker   — OCR on image-only pages (extracts text/labels from images)
 # Tier 3: Vision   — Claude Vision on pages still empty after Marker
 #
@@ -639,7 +628,7 @@ def _convert_pdf_3tier_legacy_shadowed(
     convert_pdf_3tier() below became the active router target.
 
     3-tier page-aware PDF pipeline:
-    Tier 1: Docling  → whole PDF, captures text/tables
+    Tier 1: markitdown → whole PDF, captures text/tables
     Tier 2: Marker   → OCR on image-only pages
     Tier 3: Vision   → Claude Vision on still-empty pages (only if api_key set)
     Returns consolidated single Markdown.
@@ -657,35 +646,33 @@ def _convert_pdf_3tier_legacy_shadowed(
     # ── Tier 1: Fast text extraction (markitdown + pypdfium) ─────────────────
     # We use markitdown for instant text extraction — no AI models needed.
     # Image-only pages are detected and sent to Gemini/Claude in Tier 3.
-    # Docling caused 2-6 min/page on CPU due to neural layout model — avoided.
     p("Tier 1: Fast text extraction (markitdown)...")
-    docling_ok = False
-    docling_content = ""
+    text_ok = False
+    text_content = ""
     page_contents = {}
 
     # Use markitdown for fast full-doc extraction
     ok1, content1 = _convert_with_markitdown(filepath)
     if ok1 and content1.strip():
-        docling_content = content1
-        docling_ok = True
+        text_content = content1
+        text_ok = True
         p(f"  Text extraction OK — {len(content1.split())} words extracted")
     else:
         p("  markitdown extraction failed — will use Vision for all pages")
 
-    # If Docling produced full content without page split, work with it
-    if docling_ok and not page_contents:
+    # If text extraction produced full content without page split, work with it.
+    if text_ok and not page_contents:
         page_count = _get_pdf_page_count(filepath)
 
-        # Find empty sections in the Docling output
-        sections = _split_pdf_by_page(filepath, docling_content, max(page_count, 1))
+        # Find empty sections in the text output.
+        sections = _split_pdf_by_page(filepath, text_content, max(page_count, 1))
         empty_sections = [i for i, s in enumerate(sections) if _is_page_empty(s)]
 
-        p(f"  Docling: {len(sections)} sections, {len(empty_sections)} image-only gaps")
+        p(f"  markitdown: {len(sections)} sections, {len(empty_sections)} image-only gaps")
 
         if not empty_sections:
-            # No gaps — Docling got everything
-            p("  All content captured by Docling.")
-            return True, docling_content
+            p("  All content captured by markitdown.")
+            return True, text_content
 
         # ── Tier 2: Marker on empty sections ─────────────────────────────────
         tier2_results = {}
@@ -749,11 +736,11 @@ def _convert_pdf_3tier_legacy_shadowed(
         )
         return True, final + tier_summary
 
-    elif docling_ok and page_contents:
-        # Page-level Docling succeeded
+    elif text_ok and page_contents:
+        # Page-level text extraction succeeded
         all_pages = sorted(page_contents.keys())
         empty_pages = [pg for pg in all_pages if _is_page_empty(page_contents[pg])]
-        p(f"  Docling: {len(all_pages)} pages, {len(empty_pages)} image-only")
+        p(f"  markitdown: {len(all_pages)} pages, {len(empty_pages)} image-only")
 
         # Tier 2 + 3 on empty pages
         if empty_pages and check_marker()["available"] and has_pymupdf:
@@ -782,8 +769,8 @@ def _convert_pdf_3tier_legacy_shadowed(
         )
         return True, final
 
-    # Docling failed entirely — fall back to markitdown
-    p("Docling failed, falling back to markitdown...")
+    # Text extraction failed entirely — fall back to markitdown.
+    p("Text extraction failed, falling back to markitdown...")
     return _convert_with_markitdown(filepath)
 
 
@@ -795,7 +782,6 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
     3tier-opendataloader   → OpenDataLoader → Gemini → Claude (benchmark)
     3tier-mineru           → MinerU local pipeline → Gemini → Claude
     markitdown             → markitdown only (text PDFs)
-    docling                → Docling only (WARNING: slow on CPU, needs GPU)
     marker                 → Marker OCR only
     vision                 → Claude Vision per-page only
     """
@@ -818,8 +804,6 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
         ok, content = _convert_with_markitdown(filepath)
         p(f"MarkItDown extracted {len(content.split())} words." if ok else "MarkItDown conversion failed.")
         return ok, content
-    if backend == "docling":
-        return convert_with_docling(filepath, progress_cb=progress_cb)
     if backend == "marker":
         return convert_with_marker(filepath, progress_cb=progress_cb)
     if backend == "vision":
@@ -879,35 +863,6 @@ def convert_with_opendataloader(filepath: str) -> tuple[bool, str]:
         return False, "OpenDataLoader not installed. Run: pip install opendataloader-pdf"
     except Exception as e:
         return False, f"OpenDataLoader error: {e}"
-
-
-def convert_with_docling(filepath: str, progress_cb=None) -> tuple[bool, str]:
-    """Direct Docling backend kept optional because it can be slow on CPU."""
-    def p(msg):
-        if progress_cb:
-            progress_cb(msg)
-
-    try:
-        p("Docling: loading local document converter...")
-        from docling.document_converter import DocumentConverter
-        p("Docling: parsing PDF layout locally...")
-        result = DocumentConverter().convert(filepath)
-        doc = getattr(result, "document", None)
-        if doc and hasattr(doc, "export_to_markdown"):
-            content = doc.export_to_markdown()
-        elif hasattr(result, "export_to_markdown"):
-            content = result.export_to_markdown()
-        else:
-            content = str(result)
-        content = (content or "").strip()
-        if content:
-            p(f"Docling extracted {len(content.split())} words.")
-            return True, content
-        return False, "Docling produced no Markdown output."
-    except ImportError:
-        return False, "Docling not installed. Run: .\\.venv\\Scripts\\python.exe -m pip install docling"
-    except Exception as e:
-        return False, f"Docling error: {e}"
 
 
 def convert_with_marker(filepath: str, progress_cb=None) -> tuple[bool, str]:
@@ -1394,7 +1349,6 @@ def _backend_label(backend: str, filename: str = "") -> str:
         "3tier-opendataloader": "OpenDataLoader 3-Tier",
         "3tier-mineru": "MinerU 3-Tier",
         "markitdown": "MarkItDown",
-        "docling": "Docling",
         "marker": "Marker OCR",
         "vision": "Vision",
     }
@@ -1620,7 +1574,6 @@ def status():
         "whisper":  check_whisper(),
         "ffmpeg":   check_ffmpeg(),
         "ocr":      check_ocr(),
-        "docling":  check_docling(),
         "marker":   check_marker(),
         "mineru":   check_mineru(),
     })

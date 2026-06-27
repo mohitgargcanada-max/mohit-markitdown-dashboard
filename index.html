@@ -800,10 +800,6 @@
       <div class="status-dot" id="ytdlpDot"></div>
       <span id="ytdlpText">yt-dlp…</span>
     </div>
-    <div class="status-pill" id="doclingPill" title="Docling — optional direct PDF engine; slow on CPU">
-      <div class="status-dot" id="doclingDot"></div>
-      <span id="doclingText">docling…</span>
-    </div>
     <div class="status-pill" id="mineruPill" title="MinerU — optional local PDF parser">
       <div class="status-dot" id="mineruDot"></div>
       <span id="mineruText">mineru…</span>
@@ -991,7 +987,6 @@
         <option value="3tier-opendataloader">🔬 Benchmark — OpenDataLoader + Gemini + Claude</option>
         <option value="3tier-mineru">🧠 MinerU + Gemini + Claude Vision</option>
         <option value="markitdown">📄 markitdown only (fast, text PDFs)</option>
-        <option value="docling">⚠ Docling only (optional, very slow on CPU)</option>
         <option value="marker">🔍 Marker OCR only (scanned PDFs)</option>
         <option value="vision">🤖 Claude Vision only (best quality, API cost)</option>
       </select>
@@ -1186,16 +1181,6 @@
       }).catch(() => {});
 
       // Optional PDF engines
-      if (data.docling && data.docling.available) {
-        document.getElementById('doclingDot').className = 'status-dot ok';
-        document.getElementById('doclingText').textContent = 'docling ready';
-      } else {
-        document.getElementById('doclingDot').className = 'status-dot';
-        document.getElementById('doclingText').textContent = 'docling optional';
-        document.getElementById('doclingPill').title = (data.docling && data.docling.install_hint)
-          ? 'Optional: ' + data.docling.install_hint
-          : 'Optional: .\\.venv\\Scripts\\python.exe -m pip install docling';
-      }
       if (data.mineru && data.mineru.available) {
         document.getElementById('mineruDot').className = 'status-dot ok';
         document.getElementById('mineruText').textContent = 'mineru ready';
@@ -1360,7 +1345,6 @@
       '3tier-opendataloader': 'OpenDataLoader 3-Tier',
       '3tier-mineru': 'MinerU 3-Tier',
       'markitdown': 'MarkItDown',
-      'docling': 'Docling',
       'marker': 'Marker OCR',
       'vision': 'Vision'
     };
