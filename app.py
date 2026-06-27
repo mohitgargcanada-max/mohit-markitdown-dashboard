@@ -1080,6 +1080,83 @@ def _cleanup_upload_path(path: str):
         pass
 
 
+def _parse_float(value):
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_int(value):
+    try:
+        if value is None or value == "":
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _video_options(data) -> dict:
+    return {
+        "frame_interval_sec": _parse_int(data.get("frame_interval")),
+        "vision_mode": data.get("vision_mode") or "smart",
+        "max_frames": _parse_int(data.get("max_frames")),
+        "frame_width": _parse_int(data.get("frame_width")),
+        "focus_prompt": (data.get("focus_prompt") or "").strip(),
+        "start_sec": _parse_float(data.get("start_sec")),
+        "end_sec": _parse_float(data.get("end_sec")),
+    }
+
+
+def _extract_youtube_video_id(url: str) -> str:
+    patterns = [
+        r"(?:v=)([A-Za-z0-9_-]{6,})",
+        r"youtu\.be/([A-Za-z0-9_-]{6,})",
+        r"shorts/([A-Za-z0-9_-]{6,})",
+        r"embed/([A-Za-z0-9_-]{6,})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, url)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def _fetch_youtube_caption_segments(url: str, start_sec=None, end_sec=None):
+    video_id = _extract_youtube_video_id(url)
+    if not video_id:
+        return None, ""
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi
+        from video_analyzer import TranscriptSegment
+
+        api = YouTubeTranscriptApi()
+        fetched = api.fetch(video_id, languages=("en",))
+        segments = []
+        offset = start_sec or 0
+        for item in fetched:
+            if isinstance(item, dict):
+                start = float(item.get("start", 0))
+                dur = float(item.get("duration", 0))
+                text = (item.get("text", "") or "").strip()
+            else:
+                start = float(getattr(item, "start", 0))
+                dur = float(getattr(item, "duration", 0))
+                text = (getattr(item, "text", "") or "").strip()
+            if not text:
+                continue
+            if end_sec is not None and start > end_sec:
+                continue
+            if start_sec is not None and start + dur < start_sec:
+                continue
+            segments.append(TranscriptSegment(max(0, start - offset), max(0, start + dur - offset), text))
+        return (segments or None), "captions"
+    except Exception:
+        return None, ""
+
+
 # ── Background: audio transcription ──────────────────────────────────────────
 def _run_audio_job(job_id: str, audio_path: str):
     q = _jobs[job_id]["queue"]
@@ -1174,7 +1251,7 @@ def _run_video_audio_job(job_id: str, video_path: str, filename: str):
 
 
 # ── Background: deep video analysis ──────────────────────────────────────────
-def _run_deep_analysis_job(job_id: str, video_path: str, filename: str):
+def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options: dict = None):
     from video_analyzer import analyze_video
     q = _jobs[job_id]["queue"]
 
@@ -1182,7 +1259,10 @@ def _run_deep_analysis_job(job_id: str, video_path: str, filename: str):
         q.put({"type": "progress", "msg": msg, "pct": pct or 0})
 
     try:
-        result = analyze_video(video_path, filename, progress_callback=progress, api_key=_api_key)
+        result = analyze_video(
+            video_path, filename, progress_callback=progress,
+            api_key=_api_key, **(options or {})
+        )
         if result.success:
             stats = {
                 "words":        len(result.markdown.split()),
@@ -1205,7 +1285,7 @@ def _run_deep_analysis_job(job_id: str, video_path: str, filename: str):
 
 
 # ── Background: YouTube download + analyse ───────────────────────────────────
-def _run_youtube_job(job_id: str, url: str):
+def _run_youtube_job(job_id: str, url: str, options: dict = None):
     from video_analyzer import analyze_video
     q = _jobs[job_id]["queue"]
 
@@ -1216,6 +1296,7 @@ def _run_youtube_job(job_id: str, url: str):
     out_tmpl = os.path.join(tmp_dir, "%(title)s.%(ext)s")
 
     try:
+        options = options or {}
         progress("Fetching video info...", 3)
         title_r = subprocess.run(
             [sys.executable, "-m", "yt_dlp", "--print", "%(title)s", "--no-playlist", url],
@@ -1251,7 +1332,21 @@ def _run_youtube_job(job_id: str, url: str):
         size_mb    = os.path.getsize(video_path) / (1024 * 1024)
         progress(f"Downloaded {size_mb:.1f} MB. Starting analysis...", 8)
 
-        result = analyze_video(video_path, filename, progress_callback=progress, api_key=_api_key)
+        transcript_segments, transcript_language = _fetch_youtube_caption_segments(
+            url, options.get("start_sec"), options.get("end_sec")
+        )
+        if transcript_segments:
+            progress(f"Using YouTube captions ({len(transcript_segments)} segments); skipping Whisper.", 12)
+        else:
+            progress("No usable captions found; using local Whisper.", 12)
+
+        result = analyze_video(
+            video_path, filename, progress_callback=progress,
+            api_key=_api_key,
+            transcript_segments=transcript_segments,
+            transcript_language=transcript_language,
+            **options
+        )
         if result.success:
             stats = {
                 "words":        len(result.markdown.split()),
@@ -1411,10 +1506,11 @@ def analyze_video_route():
         return jsonify({"success": False, "error": f"'{ext}' is not a video file."}), 400
 
     tmp_path = _save_upload(file)
+    options = _video_options(request.form)
     job_id   = _make_job("deep")
     threading.Thread(
         target=_run_deep_analysis_job,
-        args=(job_id, tmp_path, file.filename),
+        args=(job_id, tmp_path, file.filename, options),
         daemon=True
     ).start()
     return jsonify({"success": True, "job_id": job_id})
@@ -1437,10 +1533,11 @@ def youtube_analyze():
     if not _check_ytdlp():
         return jsonify({"success": False, "error": "yt-dlp not installed.\nRun: pip install yt-dlp"}), 500
 
+    options = _video_options(data)
     job_id = _make_job("yt")
     with _jobs_lock:
         _jobs[job_id]["url"] = url
-    threading.Thread(target=_run_youtube_job, args=(job_id, url), daemon=True).start()
+    threading.Thread(target=_run_youtube_job, args=(job_id, url, options), daemon=True).start()
     return jsonify({"success": True, "job_id": job_id})
 
 

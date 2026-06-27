@@ -65,3 +65,15 @@ in a shared machine or networked setting.
   image-heavy PDFs, but keep it out of the local laptop workflow for now. Current
   setup expects NVIDIA GPU/CUDA or an SGLang GPU server. Revisit only as an
   optional remote/GPU backend, not as a default or CPU-local parser.
+
+## Video Analysis Notes
+
+Video and YouTube analysis stay inside the local dashboard pipeline. Useful ideas
+borrowed from focused video-analysis tools:
+
+- YouTube jobs try source captions first and fall back to local Whisper only
+  when captions are unavailable.
+- Deep analysis accepts optional start/end seconds for focused windows.
+- Frame interval, max frame budget, and frame width are user-controlled.
+- Vision mode can be `smart`, `always`, or `never`.
+- An optional focus question is passed into the report and Vision prompt.

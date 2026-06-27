@@ -182,6 +182,9 @@ The pipeline runs:
 6. Parallel Claude Vision — semantic frame descriptions (if API key set)
 7. Report assembly — unified timeline + full transcript
 
+Advanced controls allow a focused start/end window, frame budget, frame size,
+Vision mode, and an optional focus question.
+
 Requires: `ffmpeg`, `faster-whisper`. Optional: `pytesseract`, Anthropic API key.
 
 ### YouTube analysis
@@ -191,6 +194,8 @@ Requires: `ffmpeg`, `faster-whisper`. Optional: `pytesseract`, Anthropic API key
 3. Click **Analyse YouTube Video**
 
 Downloads the video via yt-dlp, then runs the full deep analysis pipeline.
+When captions are available, the app uses them first and falls back to local
+Whisper only when needed.
 
 Requires: `yt-dlp`, `ffmpeg`, `faster-whisper`
 

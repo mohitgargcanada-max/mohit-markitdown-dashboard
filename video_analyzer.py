@@ -249,7 +249,9 @@ def extract_keyframes_fast(
     video_path: str,
     output_dir: str,
     srt_timestamps: list[tuple[float, str]] = None,
-    duration_sec: float = 0
+    duration_sec: float = 0,
+    frame_interval_sec: int | None = None,
+    frame_width: int | None = None
 ) -> list[tuple[float, str, str]]:
     """
     Fast single-pass frame extraction combining:
@@ -285,7 +287,7 @@ def extract_keyframes_fast(
     combined_dir = os.path.join(output_dir, "combined")
     os.makedirs(combined_dir, exist_ok=True)
 
-    interval = FRAME_INTERVAL_SEC
+    interval = int(frame_interval_sec or FRAME_INTERVAL_SEC)
     # Adaptive interval: shorter for short videos
     if duration_sec > 0:
         if duration_sec < 300:    interval = 15
@@ -296,6 +298,8 @@ def extract_keyframes_fast(
         f"select='gt(scene,{SCENE_THRESHOLD})+isnan(prev_selected_t)+"
         f"gte(t-prev_selected_t\\,{interval})',showinfo"
     )
+    if frame_width:
+        vf_filter += f",scale={int(frame_width)}:-2"
 
     try:
         r = subprocess.run(
@@ -368,6 +372,26 @@ def deduplicate_frames(
     return kept, removed
 
 
+def limit_frame_budget(frames: list[tuple[float, str, str]], max_frames: int | None) -> tuple[list[tuple[float, str, str]], int]:
+    if not max_frames or max_frames <= 0 or len(frames) <= max_frames:
+        return frames, 0
+    keep = {0, len(frames) - 1}
+    srt_indices = [i for i, item in enumerate(frames) if item[2] == "srt"]
+    for i in srt_indices:
+        keep.add(i)
+        if len(keep) >= max_frames:
+            break
+    remaining = max_frames - len(keep)
+    if remaining > 0:
+        candidates = [i for i in range(len(frames)) if i not in keep]
+        if candidates:
+            step = max(1, len(candidates) / remaining)
+            for n in range(remaining):
+                keep.add(candidates[min(int(n * step), len(candidates) - 1)])
+    limited = [frames[i] for i in sorted(keep)]
+    return limited, len(frames) - len(limited)
+
+
 # ── Parallel OCR ─────────────────────────────────────────────────────────────
 def _ocr_one(frame_path: str) -> tuple[str, int]:
     try:
@@ -395,7 +419,8 @@ def _vision_one(
     timestamp_str: str,
     ocr_text: str,
     video_context: str,
-    api_key: str = ""
+    api_key: str = "",
+    focus_prompt: str = ""
 ) -> str:
     if not api_key:
         return ""   # no key — skip silently
@@ -408,10 +433,12 @@ def _vision_one(
         if ocr_text and len(ocr_text.split()) >= OCR_MIN_WORDS:
             ocr_hint = f"\n\nOCR found this text:\n```\n{ocr_text[:600]}\n```"
 
+        focus = f"\n\nUser focus: {focus_prompt}" if focus_prompt else ""
         prompt = (
             f"Frame at {timestamp_str}. {video_context}\n{ocr_hint}\n\n"
             "Describe briefly (max 100 words): what is shown, key text/titles, "
             "charts/diagrams, or actions. Be specific and factual."
+            f"{focus}"
         )
 
         payload = {
@@ -455,13 +482,15 @@ def vision_frames_parallel(
     ocr_results: list[tuple[str, int]],
     video_context: str,
     progress_cb=None,
-    api_key: str = ""
+    api_key: str = "",
+    vision_mode: str = "smart",
+    focus_prompt: str = ""
 ) -> list[str]:
     """
     Run Claude Vision on all frames in parallel using ThreadPoolExecutor.
     Returns list of description strings. Skips all calls if no api_key.
     """
-    if not api_key:
+    if not api_key or vision_mode == "never":
         return [""] * len(frames)   # no key — skip all Vision calls
 
     descriptions = [""] * len(frames)
@@ -471,7 +500,7 @@ def vision_frames_parallel(
 
     def _task(i, frame_item, ocr_text):
         ts_str = fmt_ts(frame_item[0])
-        desc   = _vision_one(frame_item[1], ts_str, ocr_text, video_context, api_key)
+        desc   = _vision_one(frame_item[1], ts_str, ocr_text, video_context, api_key, focus_prompt)
         with lock:
             completed[0] += 1
             if progress_cb and completed[0] % 5 == 0:
@@ -482,9 +511,15 @@ def vision_frames_parallel(
         return i, desc
 
     with ThreadPoolExecutor(max_workers=VISION_WORKERS) as ex:
+        frame_indices = range(total)
+        if vision_mode == "smart" and ocr_results:
+            frame_indices = [
+                i for i, item in enumerate(frames)
+                if item[2] == "srt" or ocr_results[i][1] < OCR_MIN_WORDS
+            ]
         futs = {
             ex.submit(_task, i, frames[i], ocr_results[i][0] if ocr_results else "")
-            : i for i in range(total)
+            : i for i in frame_indices
         }
         for fut in as_completed(futs):
             i, desc = fut.result()
@@ -510,7 +545,8 @@ def build_markdown_report(
     filename: str,
     frame_data: list[tuple]  = None,
     descriptions: list[str]  = None,
-    ocr_results: list[tuple] = None
+    ocr_results: list[tuple] = None,
+    focus_prompt: str = ""
 ) -> str:
     lines = []
     lines.append(f"# Video Analysis: {filename}\n")
@@ -520,6 +556,8 @@ def build_markdown_report(
         lines.append(f"| Duration | {fmt_ts(result.duration_sec)} ({result.duration_sec:.0f}s) |")
     if result.language and result.language != "unknown":
         lines.append(f"| Language | {result.language.upper()} |")
+    if focus_prompt:
+        lines.append(f"| Focus | {focus_prompt} |")
     lines.append(f"| Frames Analysed | {result.frame_count} |")
     if result.dedup_removed:
         lines.append(f"| Duplicates Removed | {result.dedup_removed} |")
@@ -580,7 +618,16 @@ def analyze_video(
     video_path: str,
     filename: str,
     progress_callback=None,
-    api_key: str = ""
+    api_key: str = "",
+    frame_interval_sec: int | None = None,
+    vision_mode: str = "smart",
+    max_frames: int | None = None,
+    frame_width: int | None = None,
+    focus_prompt: str = "",
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+    transcript_segments: list[TranscriptSegment] | None = None,
+    transcript_language: str = ""
 ) -> VideoAnalysisResult:
     """
     Fast parallel pipeline:
@@ -595,8 +642,25 @@ def analyze_video(
 
     result   = VideoAnalysisResult(success=False)
     work_dir = tempfile.mkdtemp(prefix="vidanalysis_")
+    source_video_path = video_path
 
     try:
+        if start_sec is not None or end_sec is not None:
+            clip_path = os.path.join(work_dir, "clip_input.mp4")
+            cmd = ["ffmpeg", "-y"]
+            if start_sec is not None and start_sec > 0:
+                cmd += ["-ss", str(start_sec)]
+            cmd += ["-i", video_path]
+            if end_sec is not None and start_sec is not None and end_sec > start_sec:
+                cmd += ["-t", str(end_sec - start_sec)]
+            elif end_sec is not None and end_sec > 0:
+                cmd += ["-t", str(end_sec)]
+            cmd += ["-c", "copy", clip_path]
+            p("Creating focused analysis clip...", 2)
+            subprocess.run(cmd, capture_output=True, timeout=PROCESS_TIMEOUT)
+            if os.path.exists(clip_path) and os.path.getsize(clip_path) > 0:
+                video_path = clip_path
+
         p("Getting video info...", 3)
         result.duration_sec = get_video_duration(video_path)
         dur = result.duration_sec
@@ -607,6 +671,10 @@ def analyze_video(
         frames_result  = [None]
 
         def run_whisper():
+            if transcript_segments is not None:
+                whisper_result[0] = (transcript_segments, transcript_language or "captions", dur)
+                p("[Audio] Using existing captions/transcript")
+                return
             segs, lang, dur2 = transcribe_and_get_segments(
                 video_path, work_dir, dur,
                 progress_cb=lambda msg: p(f"[Audio] {msg}")
@@ -618,7 +686,10 @@ def analyze_video(
             # frame extraction can proceed fully in parallel
             frame_dir = os.path.join(work_dir, "frames")
             os.makedirs(frame_dir, exist_ok=True)
-            raw = extract_keyframes_fast(video_path, frame_dir, srt_timestamps=None, duration_sec=dur)
+            raw = extract_keyframes_fast(
+                video_path, frame_dir, srt_timestamps=None, duration_sec=dur,
+                frame_interval_sec=frame_interval_sec, frame_width=frame_width
+            )
             frames_result[0] = raw
             p(f"[Frames] Extracted {len(raw)} raw frames", 25)
 
@@ -666,7 +737,9 @@ def analyze_video(
                     try:
                         subprocess.run(
                             ["ffmpeg", "-y", "-ss", str(ts), "-i", video_path,
-                             "-frames:v", "1", "-q:v", "3", out],
+                             "-frames:v", "1", "-q:v", "3",
+                             *(["-vf", f"scale={int(frame_width)}:-2"] if frame_width else []),
+                             out],
                             capture_output=True, timeout=PROCESS_TIMEOUT
                         )
                         if os.path.exists(out) and os.path.getsize(out) > 0:
@@ -698,6 +771,10 @@ def analyze_video(
         # ── SSIM deduplication ────────────────────────────────────────────────
         p(f"Deduplicating {len(raw_frames)} frames...", 38)
         deduped, removed = deduplicate_frames(raw_frames)
+        limited, budget_removed = limit_frame_budget(deduped, max_frames)
+        if budget_removed:
+            p(f"Frame budget: kept {len(limited)}, skipped {budget_removed}", 40)
+            deduped = limited
         result.dedup_removed = removed
         result.frame_count   = len(deduped)
         p(f"Dedup: {removed} removed, {len(deduped)} unique frames remain", 40)
@@ -709,12 +786,16 @@ def analyze_video(
         p(f"OCR done: {ocr_hits}/{len(deduped)} frames have significant text", 44)
 
         # ── Parallel Vision ───────────────────────────────────────────────────
-        p(f"Running Claude Vision on {len(deduped)} frames in parallel (workers={VISION_WORKERS})...", 45)
+        p(f"Running Claude Vision on {len(deduped)} frames in {vision_mode} mode...", 45)
         video_context = f"Video: {filename}"
+        if focus_prompt:
+            video_context += f" | Focus: {focus_prompt}"
         descriptions  = vision_frames_parallel(
             deduped, ocr_results, video_context,
             progress_cb=lambda msg, pct: p(msg, pct),
-            api_key=api_key
+            api_key=api_key,
+            vision_mode=vision_mode,
+            focus_prompt=focus_prompt
         )
         result.vision_calls = sum(1 for d in descriptions if d and not d.startswith("[Vision failed"))
         p(f"Vision done: {result.vision_calls} frames analysed", 68)
@@ -725,7 +806,8 @@ def analyze_video(
             result, filename,
             frame_data=deduped,
             descriptions=descriptions,
-            ocr_results=ocr_results
+            ocr_results=ocr_results,
+            focus_prompt=focus_prompt
         )
         result.success = True
         p("Done!", 100)

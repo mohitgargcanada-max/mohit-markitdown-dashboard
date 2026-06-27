@@ -1026,6 +1026,34 @@
             <option value="never">Never (OCR only, free)</option>
           </select>
         </div>
+        <div class="setting-row">
+          <span class="setting-label">Frame budget</span>
+          <select id="maxFrames" class="setting-select">
+            <option value="">Auto</option>
+            <option value="12">12 frames</option>
+            <option value="24" selected>24 frames</option>
+            <option value="48">48 frames</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Frame size</span>
+          <select id="frameWidth" class="setting-select">
+            <option value="512" selected>Fast 512px</option>
+            <option value="1024">Text-heavy 1024px</option>
+            <option value="">Original</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Start / end</span>
+          <div style="display:flex; gap:6px;">
+            <input id="startSec" class="setting-select" type="number" min="0" placeholder="start s" style="width:76px;">
+            <input id="endSec" class="setting-select" type="number" min="0" placeholder="end s" style="width:76px;">
+          </div>
+        </div>
+        <div class="setting-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
+          <span class="setting-label">Focus question</span>
+          <input id="focusPrompt" class="api-key-input" type="text" placeholder="Optional: what should the analysis pay attention to?">
+        </div>
       </div>
     </div>
 
@@ -1359,11 +1387,25 @@
   }
 
   /* ── Deep video analysis ── */
+  function collectVideoOptions() {
+    return {
+      frame_interval: document.getElementById('frameInterval').value,
+      vision_mode: document.getElementById('visionMode').value,
+      max_frames: document.getElementById('maxFrames').value,
+      frame_width: document.getElementById('frameWidth').value,
+      start_sec: document.getElementById('startSec').value,
+      end_sec: document.getElementById('endSec').value,
+      focus_prompt: document.getElementById('focusPrompt').value.trim()
+    };
+  }
+
   async function doDeepAnalysis() {
     showProgress('Uploading video for deep analysis...');
     addLogLine('Starting deep video analysis pipeline...');
     var formData = new FormData();
     formData.append('file', currentFile);
+    var opts = collectVideoOptions();
+    Object.keys(opts).forEach(function(k) { formData.append(k, opts[k]); });
     var jobId = null;
     try {
       setProgress(5, 'Uploading...');
@@ -1384,12 +1426,14 @@
     showProgress('Submitting YouTube URL...');
     addLogLine('Starting YouTube download + deep analysis pipeline...');
     var jobId = null;
+    var opts = collectVideoOptions();
+    opts.url = url;
     try {
       setProgress(3, 'Connecting...');
       var res  = await fetch('/api/youtube', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({url: url})
+        body: JSON.stringify(opts)
       });
       var data = await res.json();
       if (!data.success) { hideProgress(); showError(data.error || 'Failed to start YouTube job.'); return; }
