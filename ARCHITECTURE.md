@@ -22,7 +22,8 @@ different tools:
   This explicit option reports an install message when MinerU is unavailable;
   it does not silently change the original default pipeline.
 - `markitdown`: direct MarkItDown conversion.
-- `docling`: direct Docling path; useful to keep, but slow on CPU.
+- `docling`: optional direct Docling path; useful to keep for comparison, but
+  intentionally not installed by default because it is slow/heavy on CPU.
 - `marker`: direct Marker OCR path.
 - `vision`: direct per-page vision path.
 

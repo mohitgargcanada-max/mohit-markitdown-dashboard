@@ -800,7 +800,7 @@
       <div class="status-dot" id="ytdlpDot"></div>
       <span id="ytdlpText">yt-dlp…</span>
     </div>
-    <div class="status-pill" id="doclingPill" title="Docling — best for image-heavy PDFs">
+    <div class="status-pill" id="doclingPill" title="Docling — optional direct PDF engine; slow on CPU">
       <div class="status-dot" id="doclingDot"></div>
       <span id="doclingText">docling…</span>
     </div>
@@ -991,7 +991,7 @@
         <option value="3tier-opendataloader">🔬 Benchmark — OpenDataLoader + Gemini + Claude</option>
         <option value="3tier-mineru">🧠 MinerU + Gemini + Claude Vision</option>
         <option value="markitdown">📄 markitdown only (fast, text PDFs)</option>
-        <option value="docling">⚠ Docling only (slow — needs GPU)</option>
+        <option value="docling">⚠ Docling only (optional, very slow on CPU)</option>
         <option value="marker">🔍 Marker OCR only (scanned PDFs)</option>
         <option value="vision">🤖 Claude Vision only (best quality, API cost)</option>
       </select>
@@ -1191,8 +1191,10 @@
         document.getElementById('doclingText').textContent = 'docling ready';
       } else {
         document.getElementById('doclingDot').className = 'status-dot';
-        document.getElementById('doclingText').textContent = 'docling: not installed';
-        document.getElementById('doclingPill').title = 'pip install docling (for image PDFs)';
+        document.getElementById('doclingText').textContent = 'docling optional';
+        document.getElementById('doclingPill').title = (data.docling && data.docling.install_hint)
+          ? 'Optional: ' + data.docling.install_hint
+          : 'Optional: .\\.venv\\Scripts\\python.exe -m pip install docling';
       }
       if (data.mineru && data.mineru.available) {
         document.getElementById('mineruDot').className = 'status-dot ok';

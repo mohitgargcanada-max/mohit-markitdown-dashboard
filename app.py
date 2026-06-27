@@ -139,7 +139,11 @@ def check_docling():
         from docling.document_converter import DocumentConverter  # noqa
         return {"available": True}
     except ImportError:
-        return {"available": False}
+        return {
+            "available": False,
+            "optional": True,
+            "install_hint": ".\\.venv\\Scripts\\python.exe -m pip install docling",
+        }
 
 def check_marker():
     try:
