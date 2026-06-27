@@ -797,19 +797,29 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
     """
     ext = Path(filepath).suffix.lower()
 
+    def p(msg):
+        if progress_cb:
+            progress_cb(msg)
+
     # Non-PDF: markitdown handles everything
     if ext != ".pdf":
-        return _convert_with_markitdown(filepath)
+        p("Converting with MarkItDown...")
+        ok, content = _convert_with_markitdown(filepath)
+        p(f"MarkItDown extracted {len(content.split())} words." if ok else "MarkItDown conversion failed.")
+        return ok, content
 
     # PDF routing
     if backend == "markitdown":
-        return _convert_with_markitdown(filepath)
+        p("Converting PDF with MarkItDown only...")
+        ok, content = _convert_with_markitdown(filepath)
+        p(f"MarkItDown extracted {len(content.split())} words." if ok else "MarkItDown conversion failed.")
+        return ok, content
     if backend == "docling":
-        return convert_with_docling(filepath)
+        return convert_with_docling(filepath, progress_cb=progress_cb)
     if backend == "marker":
-        return convert_with_marker(filepath)
+        return convert_with_marker(filepath, progress_cb=progress_cb)
     if backend == "vision":
-        return convert_pdf_with_vision(filepath, api_key)
+        return convert_pdf_with_vision(filepath, api_key, progress_cb=progress_cb)
     if backend == "3tier-opendataloader":
         return convert_pdf_3tier(
             filepath, api_key=api_key,
@@ -865,6 +875,101 @@ def convert_with_opendataloader(filepath: str) -> tuple[bool, str]:
         return False, "OpenDataLoader not installed. Run: pip install opendataloader-pdf"
     except Exception as e:
         return False, f"OpenDataLoader error: {e}"
+
+
+def convert_with_docling(filepath: str, progress_cb=None) -> tuple[bool, str]:
+    """Direct Docling backend kept optional because it can be slow on CPU."""
+    def p(msg):
+        if progress_cb:
+            progress_cb(msg)
+
+    try:
+        p("Docling: loading local document converter...")
+        from docling.document_converter import DocumentConverter
+        p("Docling: parsing PDF layout locally...")
+        result = DocumentConverter().convert(filepath)
+        doc = getattr(result, "document", None)
+        if doc and hasattr(doc, "export_to_markdown"):
+            content = doc.export_to_markdown()
+        elif hasattr(result, "export_to_markdown"):
+            content = result.export_to_markdown()
+        else:
+            content = str(result)
+        content = (content or "").strip()
+        if content:
+            p(f"Docling extracted {len(content.split())} words.")
+            return True, content
+        return False, "Docling produced no Markdown output."
+    except ImportError:
+        return False, "Docling not installed. Run: .\\.venv\\Scripts\\python.exe -m pip install docling"
+    except Exception as e:
+        return False, f"Docling error: {e}"
+
+
+def convert_with_marker(filepath: str, progress_cb=None) -> tuple[bool, str]:
+    """Direct Marker OCR backend for PDFs."""
+    def p(msg):
+        if progress_cb:
+            progress_cb(msg)
+
+    if not check_marker()["available"]:
+        return False, "Marker not installed. Run: .\\.venv\\Scripts\\python.exe -m pip install marker-pdf"
+    try:
+        page_count = _get_pdf_page_count(filepath)
+        if page_count <= 0:
+            return False, "Could not detect PDF page count for Marker."
+        p(f"Marker: OCR/layout extraction on {page_count} pages...")
+        results = _marker_ocr_pages(filepath, list(range(page_count)))
+        pages = []
+        for idx in range(page_count):
+            text = (results.get(idx) or "").strip()
+            if text:
+                pages.append(f"## Page {idx + 1}\n\n{text}")
+        if not pages:
+            return False, "Marker produced no Markdown output."
+        content = "\n\n---\n\n".join(pages)
+        p(f"Marker extracted {len(content.split())} words from {len(pages)} pages.")
+        return True, content
+    except Exception as e:
+        return False, f"Marker error: {e}"
+
+
+def convert_pdf_with_vision(filepath: str, api_key: str = "", progress_cb=None) -> tuple[bool, str]:
+    """Direct vision backend: render each page and describe it with Gemini/Claude."""
+    def p(msg):
+        if progress_cb:
+            progress_cb(msg)
+
+    if not (api_key or _gemini_api_key):
+        return False, "No Vision key set. Add Gemini or Claude key in Settings."
+    try:
+        import fitz  # noqa
+    except ImportError:
+        return False, "PyMuPDF not installed. Run: .\\.venv\\Scripts\\python.exe -m pip install pymupdf"
+
+    page_count = _get_pdf_page_count(filepath)
+    if page_count <= 0:
+        return False, "Could not detect PDF page count for Vision."
+
+    pages = []
+    p(f"Vision: rendering and describing {page_count} pages...")
+    for page_idx in range(page_count):
+        p(f"Vision: page {page_idx + 1} of {page_count}...")
+        try:
+            img_b64 = _render_pdf_page_to_image(filepath, page_idx)
+            desc, source = _vision_describe_page(img_b64, page_idx, api_key, _gemini_api_key)
+            if desc:
+                pages.append(f"## Page {page_idx + 1}\n\n> *{source} analysis:*\n\n{desc}")
+            else:
+                pages.append(f"## Page {page_idx + 1}\n\n> Vision produced no description.")
+        except Exception as e:
+            pages.append(f"## Page {page_idx + 1}\n\n> Vision failed: {e}")
+
+    content = "\n\n---\n\n".join(pages).strip()
+    if content:
+        p(f"Vision completed {page_count} pages.")
+        return True, content
+    return False, "Vision produced no Markdown output."
 
 
 def _mineru_cli_path():
@@ -1043,7 +1148,7 @@ def _make_job(label=""):
             job_id = f"job_{secrets.token_urlsafe(12)}_{label}"
             if job_id not in _jobs:
                 break
-        _jobs[job_id] = {"queue": queue.Queue(), "done": False}
+        _jobs[job_id] = {"queue": queue.Queue(), "done": False, "label": label}
     return job_id
 
 
@@ -1255,31 +1360,56 @@ def _run_video_audio_job(job_id: str, video_path: str, filename: str):
 
 def _document_progress_pct(msg: str, current: int) -> int:
     text = msg.lower()
+    if "uploaded" in text or "starting" in text:
+        return max(current, 12)
+    if "loading" in text:
+        return max(current, 18)
+    if "converting" in text or "parsing" in text or "ocr" in text or "rendering" in text:
+        return max(current, 25)
+    if "page " in text:
+        return min(max(current + 8, 35), 88)
     if "tier 1" in text:
         return max(current, 20)
-    if "ok" in text and "words extracted" in text:
+    if "extracted" in text:
         return max(current, 48)
     if "sections" in text or "gaps" in text:
         return max(current, 58)
     if "tier 3" in text or "vision" in text:
         return max(current, 72)
-    if "no gaps" in text or "no vision keys" in text or "complete" in text:
+    if "no gaps" in text or "no vision keys" in text or "complete" in text or "completed" in text:
         return max(current, 90)
     if "done" in text:
         return max(current, 95)
     return min(max(current + 3, 20), 88)
 
 
+def _backend_label(backend: str, filename: str = "") -> str:
+    ext = Path(filename).suffix.lower()
+    labels = {
+        "auto": "Auto 3-Tier",
+        "3tier-opendataloader": "OpenDataLoader 3-Tier",
+        "3tier-mineru": "MinerU 3-Tier",
+        "markitdown": "MarkItDown",
+        "docling": "Docling",
+        "marker": "Marker OCR",
+        "vision": "Vision",
+    }
+    if ext != ".pdf":
+        return "MarkItDown"
+    return labels.get(backend, backend or "Auto 3-Tier")
+
+
 def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
     q = _jobs[job_id]["queue"]
     pct = {"value": 12}
+    label = _backend_label(backend, filename)
 
     def progress(msg):
         pct["value"] = _document_progress_pct(msg, pct["value"])
         q.put({"type": "progress", "msg": msg, "pct": pct["value"]})
 
     try:
-        q.put({"type": "progress", "msg": f"Uploaded {filename}. Starting {backend} pipeline...", "pct": 12})
+        q.put({"type": "progress", "msg": f"Uploaded {filename}. Starting {label}...", "pct": 12})
         success, content = convert_document(
             doc_path, backend=backend, api_key=_api_key, progress_cb=progress
         )
@@ -1431,15 +1561,31 @@ def _stream_job(job_id: str):
 
     def event_stream():
         q = job["queue"]
+        idle_count = 0
         while True:
             try:
-                msg = q.get(timeout=120)
+                msg = q.get(timeout=20)
                 yield f"data: {json.dumps(msg)}\n\n"
                 if msg["type"] in ("done", "error"):
                     _cleanup_job(job_id)
                     break
             except queue.Empty:
-                yield f"data: {json.dumps({'type': 'ping'})}\n\n"
+                with _jobs_lock:
+                    still_running = not _jobs.get(job_id, {}).get("done", True)
+                    label = _jobs.get(job_id, {}).get("label", "job")
+                if not still_running:
+                    yield f"data: {json.dumps({'type': 'ping'})}\n\n"
+                    continue
+                idle_count += 1
+                if label == "doc":
+                    msg = "Still working locally. Some PDF engines do not report internal progress."
+                elif label in ("audio", "video"):
+                    msg = "Still transcribing locally..."
+                elif label in ("deep", "yt"):
+                    msg = "Still analyzing locally..."
+                else:
+                    msg = "Still working locally..."
+                yield f"data: {json.dumps({'type': 'progress', 'msg': msg, 'pct': 0, 'idle': idle_count})}\n\n"
 
     return Response(
         stream_with_context(event_stream()),
@@ -1519,32 +1665,15 @@ def convert():
         ).start()
         return jsonify({"success": True, "job_id": job_id, "async": True})
 
-    # Documents / images — synchronous except slow optional PDF backends.
+    # Documents / images — background job with live progress.
     backend = request.form.get("backend", "auto")
-    if ext == ".pdf" and backend == "3tier-mineru":
-        job_id = _make_job("doc")
-        threading.Thread(
-            target=_run_document_job,
-            args=(job_id, tmp_path, file.filename, backend),
-            daemon=True
-        ).start()
-        return jsonify({"success": True, "job_id": job_id, "async": True})
-
-    success, content = convert_document(tmp_path, backend=backend, api_key=_api_key)
-    _cleanup_upload_path(tmp_path)
-
-    if success:
-        return jsonify({
-            "success": True,
-            "markdown": content,
-            "stats": {
-                "words":   len(content.split()),
-                "lines":   content.count("\n"),
-                "chars":   len(content),
-                "size_kb": round(len(content.encode()) / 1024, 1),
-            }
-        })
-    return jsonify({"success": False, "error": content}), 500
+    job_id = _make_job("doc")
+    threading.Thread(
+        target=_run_document_job,
+        args=(job_id, tmp_path, file.filename, backend),
+        daemon=True
+    ).start()
+    return jsonify({"success": True, "job_id": job_id, "async": True})
 
 
 @app.route("/api/convert/stream/<job_id>")

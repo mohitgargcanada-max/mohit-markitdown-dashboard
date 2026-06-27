@@ -26,7 +26,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend r
 - **Browser-based UI** — drag and drop files, no command line needed
 - **All processing is local** — documents, audio, video all run on your CPU
 - **No size limits** — handles files of any size
-- **Async processing** — slow jobs (audio/video and MinerU PDFs) run in background threads with live progress streaming via SSE; the browser never times out
+- **Async processing** — file, audio, and video jobs run in background threads with live progress streaming via SSE; the browser never times out
 - **Deep video analysis** — frame extraction, SSIM deduplication, parallel OCR, SRT-guided semantic frame selection, optional Claude Vision
 - **YouTube support** — paste any YouTube URL, get a full analysis report
 - **Claude Vision** — optional frame descriptions via Anthropic API (works without it too)
@@ -75,7 +75,7 @@ pip install pytesseract
 .\.venv\Scripts\python.exe -m pip install "mineru[all]"
 ```
 
-MinerU PDF conversion is streamed as a background job because CPU-only parsing can take several minutes on larger PDFs.
+MinerU PDF conversion uses the same streamed background job flow as the other file engines because CPU-only parsing can take several minutes on larger PDFs.
 
 ### 4. Run
 
@@ -154,7 +154,7 @@ The gear icon turns green when a key is detected.
 
 Drop any supported file onto the left panel. Supported formats: PDF, DOCX, DOC, PPTX, PPT, XLSX, XLS, ODT, RTF, HTML, CSV, JSON, XML, YAML, JPG, PNG, GIF, WebP, BMP, TIFF, ZIP, EPUB, TXT, MD.
 
-Click **Convert to Markdown**. Output appears in the right panel with Raw Markdown and Preview tabs.
+Click **Convert to Markdown**. The left panel streams live progress; output appears in the right panel with Raw Markdown and Preview tabs.
 
 ### Transcribing audio
 
@@ -275,7 +275,7 @@ Then stream progress via `GET /api/convert/stream/<job_id>`.
 
 ### `GET /api/convert/stream/<job_id>`
 
-Server-Sent Events stream for audio/video conversion jobs and MinerU PDF jobs.
+Server-Sent Events stream for standard file, audio, video, and MinerU PDF jobs.
 
 Events:
 - `{ "type": "progress", "msg": "...", "pct": 42 }` — progress update

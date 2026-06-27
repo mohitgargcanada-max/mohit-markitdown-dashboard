@@ -1351,6 +1351,20 @@
   });
 
   /* ── Standard convert ── */
+  function selectedBackendLabel(backend, ext) {
+    if (ext !== 'pdf') return 'MarkItDown';
+    var labels = {
+      'auto': 'Auto 3-Tier',
+      '3tier-opendataloader': 'OpenDataLoader 3-Tier',
+      '3tier-mineru': 'MinerU 3-Tier',
+      'markitdown': 'MarkItDown',
+      'docling': 'Docling',
+      'marker': 'Marker OCR',
+      'vision': 'Vision'
+    };
+    return labels[backend] || backend || 'Auto 3-Tier';
+  }
+
   async function doStandardConvert() {
     var ext = currentFile.name.split('.').pop().toLowerCase();
     var isAudio = AUDIO_EXTS.has(ext);
@@ -1373,7 +1387,7 @@
       if (data.async && data.job_id) {
         if (isVideo) addLogLine('Video uploaded. Extracting audio and transcribing...');
         else if (isAudio) addLogLine('Audio uploaded. Transcribing with Whisper...');
-        else addLogLine('PDF uploaded. MinerU is processing locally; CPU runs can take several minutes.');
+        else addLogLine('File uploaded. ' + selectedBackendLabel(backend, ext) + ' is processing locally.');
         await streamJob(data.job_id, currentFile.name, '/api/convert/stream/');
         return;
       }
