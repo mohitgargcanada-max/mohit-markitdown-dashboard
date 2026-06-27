@@ -26,7 +26,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend r
 - **Browser-based UI** — drag and drop files, no command line needed
 - **All processing is local** — documents, audio, video all run on your CPU
 - **No size limits** — handles files of any size
-- **Async processing** — all slow jobs (audio/video) run in background threads with live progress streaming via SSE; the browser never times out
+- **Async processing** — slow jobs (audio/video and MinerU PDFs) run in background threads with live progress streaming via SSE; the browser never times out
 - **Deep video analysis** — frame extraction, SSIM deduplication, parallel OCR, SRT-guided semantic frame selection, optional Claude Vision
 - **YouTube support** — paste any YouTube URL, get a full analysis report
 - **Claude Vision** — optional frame descriptions via Anthropic API (works without it too)
@@ -74,6 +74,8 @@ pip install pytesseract
 ```powershell
 .\.venv\Scripts\python.exe -m pip install "mineru[all]"
 ```
+
+MinerU PDF conversion is streamed as a background job because CPU-only parsing can take several minutes on larger PDFs.
 
 ### 4. Run
 
@@ -273,7 +275,7 @@ Then stream progress via `GET /api/convert/stream/<job_id>`.
 
 ### `GET /api/convert/stream/<job_id>`
 
-Server-Sent Events stream for audio/video conversion jobs.
+Server-Sent Events stream for audio/video conversion jobs and MinerU PDF jobs.
 
 Events:
 - `{ "type": "progress", "msg": "...", "pct": 42 }` — progress update

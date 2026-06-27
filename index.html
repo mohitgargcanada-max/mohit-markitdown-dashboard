@@ -1372,7 +1372,8 @@
       // AV files return a job_id — stream via SSE
       if (data.async && data.job_id) {
         if (isVideo) addLogLine('Video uploaded. Extracting audio and transcribing...');
-        else         addLogLine('Audio uploaded. Transcribing with Whisper...');
+        else if (isAudio) addLogLine('Audio uploaded. Transcribing with Whisper...');
+        else addLogLine('PDF uploaded. MinerU is processing locally; CPU runs can take several minutes.');
         await streamJob(data.job_id, currentFile.name, '/api/convert/stream/');
         return;
       }

@@ -784,7 +784,7 @@ def _convert_pdf_3tier_legacy_shadowed(
 
 
 # ── Smart document conversion router ─────────────────────────────────────────
-def convert_document(filepath: str, backend: str = "auto", api_key: str = "") -> tuple[bool, str]:
+def convert_document(filepath: str, backend: str = "auto", api_key: str = "", progress_cb=None) -> tuple[bool, str]:
     """
     Smart conversion router:
     auto / 3tier-pymupdf   → pymupdf4llm → Gemini → Claude (default, fast CPU)
@@ -813,17 +813,20 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "") ->
     if backend == "3tier-opendataloader":
         return convert_pdf_3tier(
             filepath, api_key=api_key,
-            gemini_key=_gemini_api_key, tier1="opendataloader"
+            gemini_key=_gemini_api_key, tier1="opendataloader",
+            progress_cb=progress_cb
         )
     if backend == "3tier-mineru":
         return convert_pdf_3tier(
             filepath, api_key=api_key,
-            gemini_key=_gemini_api_key, tier1="mineru"
+            gemini_key=_gemini_api_key, tier1="mineru",
+            progress_cb=progress_cb
         )
     # Default: auto / 3tier-pymupdf
     return convert_pdf_3tier(
         filepath, api_key=api_key,
-        gemini_key=_gemini_api_key, tier1="pymupdf4llm"
+        gemini_key=_gemini_api_key, tier1="pymupdf4llm",
+        progress_cb=progress_cb
     )
 
 
@@ -1250,6 +1253,53 @@ def _run_video_audio_job(job_id: str, video_path: str, filename: str):
         _cleanup_upload_path(video_path)
 
 
+def _document_progress_pct(msg: str, current: int) -> int:
+    text = msg.lower()
+    if "tier 1" in text:
+        return max(current, 20)
+    if "ok" in text and "words extracted" in text:
+        return max(current, 48)
+    if "sections" in text or "gaps" in text:
+        return max(current, 58)
+    if "tier 3" in text or "vision" in text:
+        return max(current, 72)
+    if "no gaps" in text or "no vision keys" in text or "complete" in text:
+        return max(current, 90)
+    if "done" in text:
+        return max(current, 95)
+    return min(max(current + 3, 20), 88)
+
+
+def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
+    q = _jobs[job_id]["queue"]
+    pct = {"value": 12}
+
+    def progress(msg):
+        pct["value"] = _document_progress_pct(msg, pct["value"])
+        q.put({"type": "progress", "msg": msg, "pct": pct["value"]})
+
+    try:
+        q.put({"type": "progress", "msg": f"Uploaded {filename}. Starting {backend} pipeline...", "pct": 12})
+        success, content = convert_document(
+            doc_path, backend=backend, api_key=_api_key, progress_cb=progress
+        )
+        if success:
+            stats = {
+                "words":   len(content.split()),
+                "lines":   content.count("\n"),
+                "chars":   len(content),
+                "size_kb": round(len(content.encode()) / 1024, 1),
+            }
+            q.put({"type": "progress", "msg": "Done!", "pct": 100})
+            _finish_job(job_id, True, markdown=content, stats=stats)
+        else:
+            _finish_job(job_id, False, error=content)
+    except Exception as e:
+        _finish_job(job_id, False, error=str(e))
+    finally:
+        _cleanup_upload_path(doc_path)
+
+
 # ── Background: deep video analysis ──────────────────────────────────────────
 def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options: dict = None):
     from video_analyzer import analyze_video
@@ -1469,8 +1519,17 @@ def convert():
         ).start()
         return jsonify({"success": True, "job_id": job_id, "async": True})
 
-    # Documents / images — synchronous (usually fast)
+    # Documents / images — synchronous except slow optional PDF backends.
     backend = request.form.get("backend", "auto")
+    if ext == ".pdf" and backend == "3tier-mineru":
+        job_id = _make_job("doc")
+        threading.Thread(
+            target=_run_document_job,
+            args=(job_id, tmp_path, file.filename, backend),
+            daemon=True
+        ).start()
+        return jsonify({"success": True, "job_id": job_id, "async": True})
+
     success, content = convert_document(tmp_path, backend=backend, api_key=_api_key)
     _cleanup_upload_path(tmp_path)
 

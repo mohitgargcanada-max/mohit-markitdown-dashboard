@@ -48,7 +48,8 @@ Implemented here:
 - Each upload gets a private temporary directory and cleanup removes that
   directory after the job completes.
 - MinerU can be selected as an optional local PDF parser when installed in the
-  app virtual environment.
+  app virtual environment. MinerU PDF jobs stream progress because CPU-only
+  parsing can take several minutes.
 - Long processing commands default to no timeout. Set
   `MARKITDOWN_PROCESS_TIMEOUT_SEC=<seconds>` only if you want an operational
   safety cutoff.
