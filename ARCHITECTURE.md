@@ -17,6 +17,9 @@ The PDF router keeps separate options because different files perform better wit
 different tools:
 
 - `auto` / `3tier-pymupdf`: PyMuPDF4LLM first, then image-page vision fallback.
+- `3tier-local-consensus`: PyMuPDF4LLM, OpenDataLoader, and MinerU local
+  extraction are compared page by page; Gemini/Claude Vision is used only for
+  pages still unresolved after local parsing.
 - `3tier-opendataloader`: OpenDataLoader first, then image-page vision fallback.
   This path uses the installed `opendataloader_pdf` API directly.
 - `3tier-mineru`: MinerU local parser first, then image-page vision fallback.
@@ -52,6 +55,8 @@ Implemented here:
 - Standard file conversions, audio/video jobs, and direct PDF engines all stream
   progress through the shared job/SSE path so the UI does not leave users
   guessing during long local CPU steps.
+- Multiple PDF uploads are accepted as one batch job and return one combined
+  Markdown output with source-file headings.
 - Job progress is replayable by event id, and the frontend stores the active
   job id locally so browser refreshes or transient SSE disconnects reconnect to
   the same running job instead of starting over.

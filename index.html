@@ -899,7 +899,7 @@
           <strong>PDF · DOCX · PPTX · XLSX · JPG · PNG</strong><br>
           MP4 · MKV · MOV · MP3 · WAV · M4A · and more
         </div>
-        <input type="file" id="fileInput" accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.jpg,.jpeg,.png,.gif,.webp,.html,.htm,.csv,.json,.xml,.zip,.epub,.txt,.md,.mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus,.mp4,.mkv,.mov,.avi,.webm,.flv,.wmv,.m4v" />
+        <input type="file" id="fileInput" multiple accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.jpg,.jpeg,.png,.gif,.webp,.html,.htm,.csv,.json,.xml,.zip,.epub,.txt,.md,.mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus,.mp4,.mkv,.mov,.avi,.webm,.flv,.wmv,.m4v" />
       </div>
     </div>
 
@@ -984,6 +984,7 @@
       <span class="backend-label">PDF Engine</span>
       <select class="backend-select" id="backendSelect">
         <option value="auto">⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)</option>
+        <option value="3tier-local-consensus">🧩 Local Consensus — PyMuPDF + OpenDataLoader + MinerU + Gemini + Claude</option>
         <option value="3tier-opendataloader">🔬 Benchmark — OpenDataLoader + Gemini + Claude</option>
         <option value="3tier-mineru">🧠 MinerU + Gemini + Claude Vision</option>
         <option value="markitdown">📄 markitdown only (fast, text PDFs)</option>
@@ -1116,6 +1117,7 @@
 <script>
   /* ── State ── */
   let currentFile = null;
+  let currentFiles = [];
   let currentMarkdown = null;
   let currentFilename = null;
   let activeTab = 'raw';
@@ -1249,6 +1251,7 @@
     }
     clearOutput(); hideError(); clearProgressLog();
     currentFile = null;
+    currentFiles = [];
   }
 
   var _ytDebounce = null;
@@ -1266,28 +1269,47 @@
   dropzone.addEventListener('dragleave', function() { dropzone.classList.remove('drag-over'); });
   dropzone.addEventListener('drop', function(e) {
     e.preventDefault(); dropzone.classList.remove('drag-over');
-    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files[0]) setFiles(Array.from(e.dataTransfer.files));
   });
   document.getElementById('fileInput').addEventListener('change', function(e) {
-    if (e.target.files[0]) setFile(e.target.files[0]);
+    if (e.target.files[0]) setFiles(Array.from(e.target.files));
   });
   document.getElementById('fileClear').addEventListener('click', clearFile);
 
   /* ── File selection ── */
+  function setFiles(files) {
+    files = files || [];
+    if (!files.length) return;
+    var allPdf = files.every(function(f) {
+      return f.name.split('.').pop().toLowerCase() === 'pdf';
+    });
+    if (files.length > 1 && !allPdf) {
+      showError('Multiple file upload currently supports PDFs only.');
+      return;
+    }
+    currentFiles = files;
+    setFile(files[0], files);
+  }
+
   function setFile(file) {
+    var files = arguments.length > 1 ? arguments[1] : [file];
     currentFile = file;
+    currentFiles = files;
     var ext = file.name.split('.').pop().toLowerCase();
     var isAudio = AUDIO_EXTS.has(ext);
     var isVideo = VIDEO_EXTS.has(ext);
+    var isBatch = files.length > 1;
 
     document.querySelectorAll('.badge').forEach(function(b) { b.classList.remove('active'); });
     var badge = document.querySelector('.badge[data-ext="' + ext + '"]');
     if (badge) badge.classList.add('active');
 
     document.getElementById('fileCard').classList.add('show');
-    document.getElementById('fileTypeIcon').textContent = getIcon(ext);
-    document.getElementById('fileName').textContent = file.name;
-    document.getElementById('fileSize').textContent = formatBytes(file.size);
+    document.getElementById('fileTypeIcon').textContent = isBatch ? '📚' : getIcon(ext);
+    document.getElementById('fileName').textContent = isBatch ? files.length + ' PDF files selected' : file.name;
+    document.getElementById('fileSize').textContent = isBatch
+      ? formatBytes(files.reduce(function(total, f) { return total + f.size; }, 0))
+      : formatBytes(file.size);
 
     document.getElementById('deepAnalysisToggle').style.display = isVideo ? 'block' : 'none';
     if (!isVideo) {
@@ -1299,7 +1321,8 @@
     document.getElementById('backendSelectWrap').style.display = isPdf ? 'flex' : 'none';
 
     var btn = document.getElementById('convertBtn');
-    if (isVideo)       btn.innerHTML = '<span>&#127916;</span> Analyze Video';
+    if (isBatch)       btn.innerHTML = '<span>&#9889;</span> Convert PDF Batch';
+    else if (isVideo)  btn.innerHTML = '<span>&#127916;</span> Analyze Video';
     else if (isAudio)  btn.innerHTML = '<span>&#127897;</span> Transcribe to Markdown';
     else               btn.innerHTML = '<span>&#9889;</span> Convert to Markdown';
     btn.disabled = false;
@@ -1308,6 +1331,7 @@
 
   function clearFile() {
     currentFile = null;
+    currentFiles = [];
     document.getElementById('fileCard').classList.remove('show');
     document.getElementById('fileInput').value = '';
     document.getElementById('convertBtn').disabled = true;
@@ -1368,6 +1392,7 @@
     if (ext !== 'pdf') return 'MarkItDown';
     var labels = {
       'auto': 'Auto 3-Tier',
+      '3tier-local-consensus': 'Local Consensus 3-Tier',
       '3tier-opendataloader': 'OpenDataLoader 3-Tier',
       '3tier-mineru': 'MinerU 3-Tier',
       'markitdown': 'MarkItDown',
@@ -1385,7 +1410,11 @@
 
     showProgress(isVideo ? 'Uploading video...' : isAudio ? 'Uploading audio...' : 'Uploading file...');
     var formData = new FormData();
-    formData.append('file', currentFile);
+    if (currentFiles.length > 1) {
+      currentFiles.forEach(function(file) { formData.append('files', file); });
+    } else {
+      formData.append('file', currentFile);
+    }
 
     try {
       setProgress(10, 'Uploading...');
@@ -1399,13 +1428,13 @@
       if (data.async && data.job_id) {
         if (isVideo) addLogLine('Video uploaded. Extracting audio and transcribing...');
         else if (isAudio) addLogLine('Audio uploaded. Transcribing with Whisper...');
-        else addLogLine('File uploaded. ' + selectedBackendLabel(backend, ext) + ' is processing locally.');
-        await streamJob(data.job_id, currentFile.name, '/api/convert/stream/');
+        else addLogLine((currentFiles.length > 1 ? currentFiles.length + ' PDFs uploaded. ' : 'File uploaded. ') + selectedBackendLabel(backend, ext) + ' is processing locally.');
+        await streamJob(data.job_id, currentFiles.length > 1 ? 'pdf-batch.md' : currentFile.name, '/api/convert/stream/');
         return;
       }
 
       hideProgress();
-      if (data.success) showOutput(data.markdown, data.stats, currentFile.name, false);
+      if (data.success) showOutput(data.markdown, data.stats, currentFiles.length > 1 ? 'pdf-batch.md' : currentFile.name, false);
       else showError(data.error || 'Conversion failed.');
     } catch(e) {
       hideProgress();
@@ -1588,6 +1617,8 @@
     document.getElementById('statLines').textContent = formatNum(stats.lines);
     document.getElementById('statSize').textContent  = stats.size_kb;
     var extra = formatNum(stats.words) + ' words · ' + stats.size_kb + ' KB';
+    if (stats.files) extra += ' · ' + stats.files + ' files';
+    if (stats.errors) extra += ' · ' + stats.errors + ' warnings';
     if (isDeep && stats.frames) extra += ' · ' + stats.frames + ' frames · ' + stats.vision_calls + ' vision calls';
     document.getElementById('headerStats').textContent = extra;
     document.getElementById('copyBtn').disabled = false;

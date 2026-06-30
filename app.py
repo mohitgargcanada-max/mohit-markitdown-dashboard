@@ -780,6 +780,7 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
     auto / 3tier-pymupdf   → pymupdf4llm → Gemini → Claude (default, fast CPU)
     3tier-opendataloader   → OpenDataLoader → Gemini → Claude (benchmark)
     3tier-mineru           → MinerU local pipeline → Gemini → Claude
+    3tier-local-consensus  → PyMuPDF + OpenDataLoader + MinerU → Gemini → Claude
     markitdown             → markitdown only (text PDFs)
     marker                 → Marker OCR only
     vision                 → Claude Vision per-page only
@@ -817,6 +818,11 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
         return convert_pdf_3tier(
             filepath, api_key=api_key,
             gemini_key=_gemini_api_key, tier1="mineru",
+            progress_cb=progress_cb
+        )
+    if backend == "3tier-local-consensus":
+        return convert_pdf_local_consensus(
+            filepath, api_key=api_key, gemini_key=_gemini_api_key,
             progress_cb=progress_cb
         )
     # Default: auto / 3tier-pymupdf
@@ -973,6 +979,103 @@ def convert_with_mineru(filepath: str) -> tuple[bool, str]:
         return False, f"MinerU error: {e}"
     finally:
         shutil.rmtree(out_dir, ignore_errors=True)
+
+
+def convert_pdf_local_consensus(
+    filepath: str,
+    api_key: str = "",
+    gemini_key: str = "",
+    progress_cb=None,
+) -> tuple[bool, str]:
+    """Run all local PDF parsers first; send only still-empty pages to Vision."""
+    def p(msg):
+        if progress_cb:
+            progress_cb(msg)
+
+    try:
+        import fitz  # noqa
+        has_pymupdf = True
+    except ImportError:
+        has_pymupdf = False
+
+    page_count = _get_pdf_page_count(filepath)
+    local_runs = []
+
+    extractors = [
+        ("PyMuPDF4LLM", convert_with_pymupdf4llm, True),
+        ("OpenDataLoader", convert_with_opendataloader, True),
+        ("MinerU", convert_with_mineru, bool(_mineru_cli_path())),
+    ]
+    for label, fn, enabled in extractors:
+        if not enabled:
+            p(f"{label}: skipped (not installed).")
+            continue
+        p(f"{label}: local extraction...")
+        ok, content = fn(filepath)
+        if ok and content.strip():
+            p(f"{label}: {len(content.split())} words extracted.")
+            local_runs.append((label, content))
+        else:
+            p(f"{label}: {content}")
+
+    if not local_runs:
+        return False, "All local PDF extractors failed."
+
+    if page_count <= 0:
+        label, content = max(local_runs, key=lambda item: len(item[1].split()))
+        return True, content + f"\n\n---\n\n> **Pipeline:** Local consensus fallback, best output from {label}."
+
+    p(f"Consensus: comparing {len(local_runs)} local outputs across {page_count} pages...")
+    page_candidates = [[] for _ in range(page_count)]
+    for label, content in local_runs:
+        sections = _split_pdf_by_page(filepath, content, max(page_count, 1))
+        if len(sections) < page_count:
+            sections = sections + [""] * (page_count - len(sections))
+        for idx in range(page_count):
+            text = (sections[idx] if idx < len(sections) else "").strip()
+            if text and not _is_page_empty(text):
+                page_candidates[idx].append((label, text, len(text.split())))
+
+    sections = []
+    local_source_counts = {}
+    empty_pages = []
+    for idx, candidates in enumerate(page_candidates):
+        if candidates:
+            label, text, _ = max(candidates, key=lambda item: item[2])
+            local_source_counts[label] = local_source_counts.get(label, 0) + 1
+            sections.append(text)
+        else:
+            sections.append("")
+            empty_pages.append(idx)
+
+    p(f"Consensus: local tools filled {page_count - len(empty_pages)} of {page_count} pages.")
+    if empty_pages and (api_key or gemini_key) and has_pymupdf:
+        p(f"Tier 3: Vision only for {len(empty_pages)} unresolved pages...")
+        for p_idx in empty_pages:
+            try:
+                img_b64 = _render_pdf_page_to_image(filepath, p_idx)
+                desc, source = _vision_describe_page(img_b64, p_idx, api_key, gemini_key)
+                if desc:
+                    sections[p_idx] = f"> *{source}:*\n\n{desc}"
+            except Exception as ve:
+                p(f"  Vision failed page {p_idx + 1}: {ve}")
+    elif empty_pages:
+        p(f"Vision skipped; {len(empty_pages)} pages remain local-only placeholders.")
+
+    final_sections = []
+    for idx, text in enumerate(sections):
+        if text.strip():
+            final_sections.append(f"## Page {idx + 1}\n\n{text.strip()}")
+        else:
+            final_sections.append(f"## Page {idx + 1}\n\n> No local text extracted for this page.")
+
+    summary_bits = ", ".join(f"{k}: {v} pages" for k, v in sorted(local_source_counts.items()))
+    cloud_pages = len([s for i, s in enumerate(sections) if i in empty_pages and s.strip()])
+    summary = (
+        "\n\n---\n\n> **Pipeline:** PyMuPDF4LLM + OpenDataLoader + MinerU local consensus"
+        f"; local sources: {summary_bits or 'none'}; cloud vision pages: {cloud_pages}."
+    )
+    return True, "\n\n---\n\n".join(final_sections) + summary
 
 
 # ── 3-tier pipeline with selectable Tier 1 ───────────────────────────────────
@@ -1190,6 +1293,19 @@ def _cleanup_upload_path(path: str):
         pass
 
 
+def _cleanup_upload_paths(paths: list[str]):
+    seen = set()
+    for path in paths:
+        try:
+            parent = str(Path(path).parent.resolve())
+        except Exception:
+            parent = path
+        if parent in seen:
+            continue
+        seen.add(parent)
+        _cleanup_upload_path(path)
+
+
 def _parse_float(value):
     try:
         if value is None or value == "":
@@ -1385,6 +1501,7 @@ def _backend_label(backend: str, filename: str = "") -> str:
     ext = Path(filename).suffix.lower()
     labels = {
         "auto": "Auto 3-Tier",
+        "3tier-local-consensus": "Local Consensus 3-Tier",
         "3tier-opendataloader": "OpenDataLoader 3-Tier",
         "3tier-mineru": "MinerU 3-Tier",
         "markitdown": "MarkItDown",
@@ -1424,6 +1541,60 @@ def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
         _finish_job(job_id, False, error=str(e))
     finally:
         _cleanup_upload_path(doc_path)
+
+
+def _run_document_batch_job(job_id: str, doc_paths: list[str], filenames: list[str], backend: str):
+    pct = {"value": 8}
+    total = len(doc_paths)
+    label = _backend_label(backend, filenames[0] if filenames else "")
+
+    def progress(msg):
+        pct["value"] = min(max(pct["value"] + 2, 12), 92)
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct["value"]})
+
+    try:
+        _emit_job(job_id, {
+            "type": "progress",
+            "msg": f"Uploaded {total} PDFs. Starting batch {label}...",
+            "pct": 8,
+        })
+        docs = []
+        errors = []
+        for idx, path in enumerate(doc_paths, start=1):
+            name = filenames[idx - 1] if idx - 1 < len(filenames) else Path(path).name
+            base_pct = int(8 + ((idx - 1) / max(total, 1)) * 84)
+            pct["value"] = base_pct
+            _emit_job(job_id, {
+                "type": "progress",
+                "msg": f"Batch {idx}/{total}: {name}",
+                "pct": base_pct,
+            })
+            ok, content = convert_document(path, backend=backend, api_key=_api_key, progress_cb=progress)
+            if ok:
+                docs.append(f"# {Path(name).stem}\n\n<!-- Source file: {name} -->\n\n{content.strip()}")
+            else:
+                errors.append(f"- {name}: {content}")
+
+        if docs:
+            combined = "\n\n---\n\n".join(docs)
+            if errors:
+                combined += "\n\n---\n\n# Batch warnings\n\n" + "\n".join(errors)
+            stats = {
+                "words":   len(combined.split()),
+                "lines":   combined.count("\n"),
+                "chars":   len(combined),
+                "size_kb": round(len(combined.encode()) / 1024, 1),
+                "files":   len(docs),
+                "errors":  len(errors),
+            }
+            _emit_job(job_id, {"type": "progress", "msg": "Batch done!", "pct": 100})
+            _finish_job(job_id, True, markdown=combined, stats=stats)
+        else:
+            _finish_job(job_id, False, error="All batch conversions failed:\n" + "\n".join(errors))
+    except Exception as e:
+        _finish_job(job_id, False, error=str(e))
+    finally:
+        _cleanup_upload_paths(doc_paths)
 
 
 # ── Background: deep video analysis ──────────────────────────────────────────
@@ -1624,6 +1795,28 @@ def _save_upload(file) -> str:
     return tmp_path
 
 
+def _save_uploads(files) -> list[str]:
+    upload_dir = tempfile.mkdtemp(prefix="upload_batch_", dir=UPLOAD_FOLDER)
+    saved = []
+    used = set()
+    for idx, file in enumerate(files, start=1):
+        safe_name = re.sub(r'[^\w.\-]', '_', Path(file.filename).name)
+        if not safe_name:
+            safe_name = f"upload_{idx}_{secrets.token_hex(4)}"
+        stem = Path(safe_name).stem
+        suffix = Path(safe_name).suffix
+        candidate = safe_name
+        n = 2
+        while candidate.lower() in used:
+            candidate = f"{stem}_{n}{suffix}"
+            n += 1
+        used.add(candidate.lower())
+        tmp_path = os.path.join(upload_dir, candidate)
+        file.save(tmp_path)
+        saved.append(tmp_path)
+    return saved
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.route("/")
 def index():
@@ -1652,12 +1845,32 @@ def convert():
     """
     Files/audio/video: converted in background jobs with replayable SSE progress.
     """
-    if "file" not in request.files:
-        return jsonify({"success": False, "error": "No file provided."}), 400
-    file = request.files["file"]
-    if not file.filename:
-        return jsonify({"success": False, "error": "Empty filename."}), 400
+    uploaded_files = request.files.getlist("files")
+    if not uploaded_files and "file" in request.files:
+        uploaded_files = [request.files["file"]]
+    uploaded_files = [f for f in uploaded_files if f and f.filename]
 
+    if not uploaded_files:
+        return jsonify({"success": False, "error": "No file provided."}), 400
+
+    if len(uploaded_files) > 1:
+        exts = [Path(f.filename).suffix.lower() for f in uploaded_files]
+        if any(ext != ".pdf" for ext in exts):
+            return jsonify({"success": False, "error": "Multi-file conversion currently supports PDFs only."}), 400
+        if any(ext not in ALLOWED_EXTENSIONS for ext in exts):
+            return jsonify({"success": False, "error": "One or more file types are not supported."}), 400
+        backend = request.form.get("backend", "auto")
+        tmp_paths = _save_uploads(uploaded_files)
+        filenames = [f.filename for f in uploaded_files]
+        job_id = _make_job("doc")
+        threading.Thread(
+            target=_run_document_batch_job,
+            args=(job_id, tmp_paths, filenames, backend),
+            daemon=True
+        ).start()
+        return jsonify({"success": True, "job_id": job_id, "async": True, "batch": True})
+
+    file = uploaded_files[0]
     ext = Path(file.filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         return jsonify({"success": False, "error": f"File type '{ext}' not supported."}), 400

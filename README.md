@@ -159,6 +159,13 @@ Drop any supported file onto the left panel. Supported formats: PDF, DOCX, DOC, 
 
 Click **Convert to Markdown**. The left panel streams live progress; output appears in the right panel with Raw Markdown and Preview tabs.
 
+You can select multiple PDFs at once. Multi-PDF jobs run as one batch and return
+one combined Markdown file with headings for each source PDF.
+
+For difficult PDFs, the **Local Consensus** engine runs PyMuPDF4LLM,
+OpenDataLoader, and MinerU locally first, then sends only unresolved pages to
+Gemini/Claude Vision.
+
 If the browser connection drops or you refresh the page while Flask is still
 running, the dashboard reconnects to the existing job instead of starting the
 conversion again. Finished job events are kept for one hour for recovery.
@@ -261,7 +268,7 @@ Returns installed dependency status.
 
 ### `POST /api/convert`
 
-Upload any supported file. Standard files, audio, and video return a `job_id` for async progress streaming.
+Upload any supported file. Standard files, audio, and video return a `job_id` for async progress streaming. For PDF batches, send multiple `files` fields; mixed multi-file batches are rejected.
 
 **Request:** `multipart/form-data` with `file` field.
 
