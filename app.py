@@ -21,6 +21,7 @@ from pathlib import Path
 from flask import Flask, request, jsonify, send_from_directory, Response, stream_with_context
 
 app = Flask(__name__, static_folder=".", static_url_path="")
+APP_ROOT = Path(__file__).resolve().parent
 
 # ── API key store (loaded from .env or set via UI) ────────────────────────────
 _api_key        = ""   # Anthropic / Claude
@@ -65,6 +66,8 @@ app.config['MAX_FORM_PARTS']     = 10000  # Allow large multipart uploads
 
 # ── Config ────────────────────────────────────────────────────────────────────
 UPLOAD_FOLDER = tempfile.mkdtemp(prefix="markitdown_")
+JOBS_FOLDER = APP_ROOT / ".markitdown_jobs"
+JOBS_FOLDER.mkdir(exist_ok=True)
 
 
 def _optional_timeout_env(name: str):
@@ -1208,12 +1211,62 @@ _jobs      = {}
 _jobs_lock = threading.Lock()
 
 
-def _make_job(label=""):
+def _job_dir(job_id: str) -> Path:
+    return JOBS_FOLDER / job_id
+
+
+def _save_persistent_job(job_id: str):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job or not job.get("job_dir"):
+            return
+        data = {
+            "job_id": job_id,
+            "label": job.get("label", ""),
+            "done": job.get("done", False),
+            "success": job.get("success"),
+            "running": job.get("running", False),
+            "needs_resume": job.get("needs_resume", False),
+            "created_at": job.get("created_at"),
+            "finished_at": job.get("finished_at"),
+            "meta": job.get("meta", {}),
+        }
+        job_dir = Path(job["job_dir"])
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "job.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _update_job_meta(job_id: str, **updates):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job:
+            return
+        job.setdefault("meta", {}).update(updates)
+    _save_persistent_job(job_id)
+
+
+def _load_persistent_events(job_dir: Path) -> list[dict]:
+    events_path = job_dir / "events.jsonl"
+    events = []
+    if not events_path.exists():
+        return events
+    for line in events_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            pass
+    return events[-500:]
+
+
+def _make_job(label="", persistent: bool = False, meta: dict = None):
     with _jobs_lock:
         while True:
             job_id = f"job_{secrets.token_urlsafe(12)}_{label}"
             if job_id not in _jobs:
                 break
+        job_dir = _job_dir(job_id) if persistent else None
         _jobs[job_id] = {
             "done": False,
             "label": label,
@@ -1222,11 +1275,67 @@ def _make_job(label=""):
             "created_at": time.time(),
             "finished_at": None,
             "success": None,
+            "running": False,
+            "needs_resume": False,
+            "meta": dict(meta or {}),
+            "job_dir": str(job_dir) if job_dir else "",
         }
+    if persistent:
+        job_dir.mkdir(parents=True, exist_ok=True)
+        _save_persistent_job(job_id)
     return job_id
 
 
+def _load_persistent_jobs():
+    if not JOBS_FOLDER.exists():
+        return
+    with _jobs_lock:
+        for meta_path in JOBS_FOLDER.glob("*/job.json"):
+            try:
+                data = json.loads(meta_path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            job_id = data.get("job_id") or meta_path.parent.name
+            if job_id in _jobs:
+                continue
+            events = _load_persistent_events(meta_path.parent)
+            next_id = max([e.get("id", -1) for e in events], default=-1) + 1
+            done = bool(data.get("done", False))
+            label = data.get("label", "")
+            _jobs[job_id] = {
+                "done": done,
+                "label": label,
+                "events": events,
+                "next_event_id": next_id,
+                "created_at": data.get("created_at") or time.time(),
+                "finished_at": data.get("finished_at"),
+                "success": data.get("success"),
+                "running": False,
+                "needs_resume": (not done and label == "yt"),
+                "meta": data.get("meta", {}),
+                "job_dir": str(meta_path.parent),
+            }
+
+
+def _start_youtube_resume(job_id: str):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job or job.get("done") or job.get("running") or job.get("label") != "yt":
+            return False
+        meta = dict(job.get("meta", {}))
+        url = meta.get("url", "")
+        options = meta.get("options", {})
+        if not url:
+            return False
+        job["running"] = True
+        job["needs_resume"] = False
+    _save_persistent_job(job_id)
+    threading.Thread(target=_run_youtube_job, args=(job_id, url, options), daemon=True).start()
+    return True
+
+
 def _emit_job(job_id: str, msg: dict):
+    job_dir = None
     with _jobs_lock:
         job = _jobs.get(job_id)
         if not job:
@@ -1237,6 +1346,11 @@ def _emit_job(job_id: str, msg: dict):
         job["events"].append(event)
         if len(job["events"]) > 500:
             job["events"] = job["events"][-500:]
+        job_dir = Path(job["job_dir"]) if job.get("job_dir") else None
+    if job_dir:
+        job_dir.mkdir(parents=True, exist_ok=True)
+        with (job_dir / "events.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(event, ensure_ascii=False) + "\n")
     return event
 
 
@@ -1249,10 +1363,19 @@ def _finish_job(job_id, success, markdown=None, error=None, stats=None):
         _emit_job(job_id, {"type": "done", "markdown": markdown, "stats": stats})
     else:
         _emit_job(job_id, {"type": "error", "error": error or "Unknown error."})
+    job_dir = ""
     with _jobs_lock:
         _jobs[job_id]["done"] = True
         _jobs[job_id]["success"] = success
+        _jobs[job_id]["running"] = False
+        _jobs[job_id]["needs_resume"] = False
         _jobs[job_id]["finished_at"] = time.time()
+        job_dir = _jobs[job_id].get("job_dir", "")
+    if success and markdown and job_dir:
+        output_path = Path(job_dir) / "output.md"
+        output_path.write_text(markdown, encoding="utf-8")
+        _update_job_meta(job_id, output_path=str(output_path))
+    _save_persistent_job(job_id)
 
 
 def _cleanup_job(job_id, delay=3600):
@@ -1273,6 +1396,8 @@ def _job_snapshot(job_id: str):
             "label": job.get("label", ""),
             "done": job.get("done", False),
             "success": job.get("success"),
+            "running": job.get("running", False),
+            "needs_resume": job.get("needs_resume", False),
             "created_at": job.get("created_at"),
             "finished_at": job.get("finished_at"),
             "events": list(job.get("events", [])),
@@ -1637,45 +1762,67 @@ def _run_youtube_job(job_id: str, url: str, options: dict = None):
     def progress(msg, pct=None):
         _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct or 0})
 
-    tmp_dir  = tempfile.mkdtemp(prefix="yt_dl_")
+    with _jobs_lock:
+        job = _jobs.get(job_id, {})
+        job_dir = job.get("job_dir", "")
+        meta = dict(job.get("meta", {}))
+        if job:
+            job["running"] = True
+            job["needs_resume"] = False
+    _save_persistent_job(job_id)
+
+    durable = bool(job_dir)
+    tmp_dir = str(Path(job_dir) / "download") if durable else tempfile.mkdtemp(prefix="yt_dl_")
+    Path(tmp_dir).mkdir(parents=True, exist_ok=True)
     out_tmpl = os.path.join(tmp_dir, "%(title)s.%(ext)s")
+    success_done = False
 
     try:
-        options = options or {}
-        progress("Fetching video info...", 3)
-        title_r = subprocess.run(
-            [sys.executable, "-m", "yt_dlp", "--print", "%(title)s", "--no-playlist", url],
-            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
-        )
-        raw_title  = title_r.stdout.strip() or "YouTube Video"
-        safe_title = re.sub(r'[\\/*?:"<>|]', "_", raw_title)[:80]
-        filename   = safe_title + ".mp4"
+        options = options or meta.get("options") or {}
+        video_path = meta.get("video_path", "")
+        filename = meta.get("filename", "")
+        raw_title = meta.get("raw_title", "")
 
-        progress(f"Downloading: {raw_title[:60]}...", 5)
-        dl = subprocess.run(
-            [sys.executable, "-m", "yt_dlp",
-             "--format", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-             "--merge-output-format", "mp4",
-             "--no-playlist", "--output", out_tmpl, url],
-            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
-        )
+        if video_path and os.path.exists(video_path):
+            size_mb = os.path.getsize(video_path) / (1024 * 1024)
+            progress(f"Resuming from downloaded video ({size_mb:.1f} MB)...", 8)
+        else:
+            progress("Fetching video info...", 3)
+            title_r = subprocess.run(
+                [sys.executable, "-m", "yt_dlp", "--print", "%(title)s", "--no-playlist", url],
+                capture_output=True, text=True, timeout=PROCESS_TIMEOUT
+            )
+            raw_title = title_r.stdout.strip() or "YouTube Video"
+            safe_title = re.sub(r'[\\/*?:"<>|]', "_", raw_title)[:80]
+            filename = safe_title + ".mp4"
+            _update_job_meta(job_id, url=url, options=options, raw_title=raw_title, filename=filename, stage="download")
 
-        if dl.returncode != 0:
-            err = (dl.stderr.strip().splitlines() or ["yt-dlp failed."])[-1]
-            _finish_job(job_id, False, error=f"Download failed: {err}")
-            return
+            progress(f"Downloading: {raw_title[:60]}...", 5)
+            dl = subprocess.run(
+                [sys.executable, "-m", "yt_dlp",
+                 "--format", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
+                 "--merge-output-format", "mp4",
+                 "--no-playlist", "--output", out_tmpl, url],
+                capture_output=True, text=True, timeout=PROCESS_TIMEOUT
+            )
 
-        mp4s = sorted(Path(tmp_dir).glob("*.mp4"), key=os.path.getsize, reverse=True)
-        if not mp4s:
-            all_files = list(Path(tmp_dir).iterdir())
-            if not all_files:
-                _finish_job(job_id, False, error="Download produced no file.")
+            if dl.returncode != 0:
+                err = (dl.stderr.strip().splitlines() or ["yt-dlp failed."])[-1]
+                _finish_job(job_id, False, error=f"Download failed: {err}")
                 return
-            mp4s = sorted(all_files, key=os.path.getsize, reverse=True)
 
-        video_path = str(mp4s[0])
-        size_mb    = os.path.getsize(video_path) / (1024 * 1024)
-        progress(f"Downloaded {size_mb:.1f} MB. Starting analysis...", 8)
+            mp4s = sorted(Path(tmp_dir).glob("*.mp4"), key=os.path.getsize, reverse=True)
+            if not mp4s:
+                all_files = list(Path(tmp_dir).iterdir())
+                if not all_files:
+                    _finish_job(job_id, False, error="Download produced no file.")
+                    return
+                mp4s = sorted(all_files, key=os.path.getsize, reverse=True)
+
+            video_path = str(mp4s[0])
+            _update_job_meta(job_id, video_path=video_path, filename=filename, stage="analysis")
+            size_mb = os.path.getsize(video_path) / (1024 * 1024)
+            progress(f"Downloaded {size_mb:.1f} MB. Starting analysis...", 8)
 
         transcript_segments, transcript_language = _fetch_youtube_caption_segments(
             url, options.get("start_sec"), options.get("end_sec")
@@ -1686,7 +1833,7 @@ def _run_youtube_job(job_id: str, url: str, options: dict = None):
             progress("No usable captions found; using local Whisper.", 12)
 
         result = analyze_video(
-            video_path, filename, progress_callback=progress,
+            video_path, filename or Path(video_path).name, progress_callback=progress,
             api_key=_api_key,
             transcript_segments=transcript_segments,
             transcript_language=transcript_language,
@@ -1705,16 +1852,22 @@ def _run_youtube_job(job_id: str, url: str, options: dict = None):
                 "language":     result.language,
             }
             _finish_job(job_id, True, markdown=result.markdown, stats=stats)
+            success_done = True
         else:
             _finish_job(job_id, False, error=result.error or "Analysis failed.")
 
     except Exception as e:
         _finish_job(job_id, False, error=str(e))
     finally:
-        try:
-            import shutil
+        with _jobs_lock:
+            if job_id in _jobs:
+                _jobs[job_id]["running"] = False
+        _save_persistent_job(job_id)
+        if durable and success_done:
             shutil.rmtree(tmp_dir, ignore_errors=True)
-        except: pass
+            _update_job_meta(job_id, video_path="", download_deleted=True, stage="done")
+        elif not durable:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 # ── Shared SSE stream ─────────────────────────────────────────────────────────
@@ -1918,6 +2071,9 @@ def job_status(job_id: str):
     job = _job_snapshot(job_id)
     if not job:
         return jsonify({"success": False, "error": "Job not found."}), 404
+    if job.get("needs_resume"):
+        _start_youtube_resume(job_id)
+        job = _job_snapshot(job_id) or job
     return jsonify({"success": True, **job})
 
 
@@ -1962,9 +2118,7 @@ def youtube_analyze():
         return jsonify({"success": False, "error": "yt-dlp not installed.\nRun: pip install yt-dlp"}), 500
 
     options = _video_options(data)
-    job_id = _make_job("yt")
-    with _jobs_lock:
-        _jobs[job_id]["url"] = url
+    job_id = _make_job("yt", persistent=True, meta={"url": url, "options": options, "stage": "queued"})
     threading.Thread(target=_run_youtube_job, args=(job_id, url, options), daemon=True).start()
     return jsonify({"success": True, "job_id": job_id})
 
@@ -2039,6 +2193,8 @@ def save_settings():
 
 
 # ── Startup ───────────────────────────────────────────────────────────────────
+_load_persistent_jobs()
+
 if __name__ == "__main__":
     print("\n" + "=" * 55)
     print("  MarkItDown Dashboard  *  http://localhost:5000")

@@ -168,7 +168,10 @@ Gemini/Claude Vision.
 
 If the browser connection drops or you refresh the page while Flask is still
 running, the dashboard reconnects to the existing job instead of starting the
-conversion again. Finished job events are kept for one hour for recovery.
+conversion again. YouTube jobs also persist under `.markitdown_jobs/<job_id>` so
+after an app or laptop restart the dashboard can resume the same YouTube job
+from the saved stage. If the video was already downloaded, it is reused; after
+final Markdown is written, the downloaded media folder is deleted.
 
 ### Transcribing audio
 
@@ -302,7 +305,9 @@ Events:
 ### `GET /api/job/<job_id>`
 
 Returns current job status and replayable event history. The frontend uses this
-to restore an active conversion after refresh or connection loss.
+to restore an active conversion after refresh or connection loss. For unfinished
+persisted YouTube jobs, this endpoint also starts the resume thread after an app
+restart.
 
 ### `POST /api/analyze-video`
 

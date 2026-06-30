@@ -60,6 +60,10 @@ Implemented here:
 - Job progress is replayable by event id, and the frontend stores the active
   job id locally so browser refreshes or transient SSE disconnects reconnect to
   the same running job instead of starting over.
+- YouTube jobs persist metadata, events, downloaded media, and final `output.md`
+  under `.markitdown_jobs/<job_id>` so the app can resume after a Flask/laptop
+  restart. Successful jobs delete the downloaded media folder after Markdown is
+  saved. This is stage-level resume, not a mid-Whisper or mid-Vision checkpoint.
 - Long processing commands default to no timeout. Set
   `MARKITDOWN_PROCESS_TIMEOUT_SEC=<seconds>` only if you want an operational
   safety cutoff.
