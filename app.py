@@ -13,7 +13,6 @@ import inspect
 import tempfile
 import subprocess
 import threading
-import queue
 import json
 import time
 import secrets
@@ -844,20 +843,25 @@ def convert_with_pymupdf4llm(filepath: str) -> tuple[bool, str]:
 
 # ── OpenDataLoader backend ────────────────────────────────────────────────────
 def convert_with_opendataloader(filepath: str) -> tuple[bool, str]:
-    """Rule-based, CPU-only, 60+ pages/sec. #1 accuracy benchmark."""
+    """Rule-based, CPU-only PDF conversion via opendataloader-pdf."""
     try:
-        from opendataloader import PDFLoader
-        content = PDFLoader(filepath).to_markdown()
-        return (True, content) if content and content.strip() \
-            else (False, "OpenDataLoader produced no output.")
+        import opendataloader_pdf
+        out_dir = tempfile.mkdtemp(prefix="opendataloader_", dir=UPLOAD_FOLDER)
+        try:
+            opendataloader_pdf.convert(filepath, output_dir=out_dir, format="markdown", quiet=True)
+            md_files = sorted(Path(out_dir).rglob("*.md"), key=lambda p: p.stat().st_size, reverse=True)
+            if not md_files:
+                return False, "OpenDataLoader produced no Markdown output."
+            content = md_files[0].read_text(encoding="utf-8", errors="replace").strip()
+            return (True, content) if content else (False, "OpenDataLoader Markdown output was empty.")
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
     except ImportError:
         try:
-            r = subprocess.run(
-                [sys.executable, "-m", "opendataloader", filepath, "--format", "markdown"],
-                capture_output=True, text=True, timeout=PROCESS_TIMEOUT
-            )
-            if r.returncode == 0 and r.stdout.strip():
-                return True, r.stdout
+            from opendataloader import PDFLoader
+            content = PDFLoader(filepath).to_markdown()
+            return (True, content) if content and content.strip() \
+                else (False, "OpenDataLoader produced no output.")
         except Exception:
             pass
         return False, "OpenDataLoader not installed. Run: pip install opendataloader-pdf"
@@ -1107,8 +1111,30 @@ def _make_job(label=""):
             job_id = f"job_{secrets.token_urlsafe(12)}_{label}"
             if job_id not in _jobs:
                 break
-        _jobs[job_id] = {"queue": queue.Queue(), "done": False, "label": label}
+        _jobs[job_id] = {
+            "done": False,
+            "label": label,
+            "events": [],
+            "next_event_id": 0,
+            "created_at": time.time(),
+            "finished_at": None,
+            "success": None,
+        }
     return job_id
+
+
+def _emit_job(job_id: str, msg: dict):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job:
+            return None
+        event = dict(msg)
+        event["id"] = job["next_event_id"]
+        job["next_event_id"] += 1
+        job["events"].append(event)
+        if len(job["events"]) > 500:
+            job["events"] = job["events"][-500:]
+    return event
 
 
 def _finish_job(job_id, success, markdown=None, error=None, stats=None):
@@ -1116,21 +1142,38 @@ def _finish_job(job_id, success, markdown=None, error=None, stats=None):
         job = _jobs.get(job_id)
     if not job:
         return
-    q = job["queue"]
     if success:
-        q.put({"type": "done", "markdown": markdown, "stats": stats})
+        _emit_job(job_id, {"type": "done", "markdown": markdown, "stats": stats})
     else:
-        q.put({"type": "error", "error": error or "Unknown error."})
+        _emit_job(job_id, {"type": "error", "error": error or "Unknown error."})
     with _jobs_lock:
         _jobs[job_id]["done"] = True
+        _jobs[job_id]["success"] = success
+        _jobs[job_id]["finished_at"] = time.time()
 
 
-def _cleanup_job(job_id, delay=60):
+def _cleanup_job(job_id, delay=3600):
     def _do():
         time.sleep(delay)
         with _jobs_lock:
             _jobs.pop(job_id, None)
     threading.Thread(target=_do, daemon=True).start()
+
+
+def _job_snapshot(job_id: str):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job:
+            return None
+        return {
+            "job_id": job_id,
+            "label": job.get("label", ""),
+            "done": job.get("done", False),
+            "success": job.get("success"),
+            "created_at": job.get("created_at"),
+            "finished_at": job.get("finished_at"),
+            "events": list(job.get("events", [])),
+        }
 
 
 def _cleanup_upload_path(path: str):
@@ -1226,10 +1269,8 @@ def _fetch_youtube_caption_segments(url: str, start_sec=None, end_sec=None):
 
 # ── Background: audio transcription ──────────────────────────────────────────
 def _run_audio_job(job_id: str, audio_path: str):
-    q = _jobs[job_id]["queue"]
-
     def progress(msg, pct=0):
-        q.put({"type": "progress", "msg": msg, "pct": pct})
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct})
 
     try:
         w = check_whisper()
@@ -1259,10 +1300,8 @@ def _run_audio_job(job_id: str, audio_path: str):
 
 # ── Background: video transcription (audio-only, no frame analysis) ───────────
 def _run_video_audio_job(job_id: str, video_path: str, filename: str):
-    q = _jobs[job_id]["queue"]
-
     def progress(msg, pct=0):
-        q.put({"type": "progress", "msg": msg, "pct": pct})
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct})
 
     try:
         if not check_ffmpeg():
@@ -1358,16 +1397,15 @@ def _backend_label(backend: str, filename: str = "") -> str:
 
 
 def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
-    q = _jobs[job_id]["queue"]
     pct = {"value": 12}
     label = _backend_label(backend, filename)
 
     def progress(msg):
         pct["value"] = _document_progress_pct(msg, pct["value"])
-        q.put({"type": "progress", "msg": msg, "pct": pct["value"]})
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct["value"]})
 
     try:
-        q.put({"type": "progress", "msg": f"Uploaded {filename}. Starting {label}...", "pct": 12})
+        _emit_job(job_id, {"type": "progress", "msg": f"Uploaded {filename}. Starting {label}...", "pct": 12})
         success, content = convert_document(
             doc_path, backend=backend, api_key=_api_key, progress_cb=progress
         )
@@ -1378,7 +1416,7 @@ def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
                 "chars":   len(content),
                 "size_kb": round(len(content.encode()) / 1024, 1),
             }
-            q.put({"type": "progress", "msg": "Done!", "pct": 100})
+            _emit_job(job_id, {"type": "progress", "msg": "Done!", "pct": 100})
             _finish_job(job_id, True, markdown=content, stats=stats)
         else:
             _finish_job(job_id, False, error=content)
@@ -1391,10 +1429,9 @@ def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
 # ── Background: deep video analysis ──────────────────────────────────────────
 def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options: dict = None):
     from video_analyzer import analyze_video
-    q = _jobs[job_id]["queue"]
 
     def progress(msg, pct=None):
-        q.put({"type": "progress", "msg": msg, "pct": pct or 0})
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct or 0})
 
     try:
         result = analyze_video(
@@ -1425,10 +1462,9 @@ def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options:
 # ── Background: YouTube download + analyse ───────────────────────────────────
 def _run_youtube_job(job_id: str, url: str, options: dict = None):
     from video_analyzer import analyze_video
-    q = _jobs[job_id]["queue"]
 
     def progress(msg, pct=None):
-        q.put({"type": "progress", "msg": msg, "pct": pct or 0})
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct or 0})
 
     tmp_dir  = tempfile.mkdtemp(prefix="yt_dl_")
     out_tmpl = os.path.join(tmp_dir, "%(title)s.%(ext)s")
@@ -1517,23 +1553,42 @@ def _stream_job(job_id: str):
     if not job:
         return jsonify({"error": "Job not found"}), 404
 
+    def _sse_event(event):
+        event_id = event.get("id", 0)
+        return f"id: {event_id}\ndata: {json.dumps(event)}\n\n"
+
     def event_stream():
-        q = job["queue"]
+        since = request.args.get("since") or request.headers.get("Last-Event-ID") or "-1"
+        try:
+            last_sent = int(since)
+        except (TypeError, ValueError):
+            last_sent = -1
         idle_count = 0
+        last_idle = time.time()
         while True:
-            try:
-                msg = q.get(timeout=20)
-                yield f"data: {json.dumps(msg)}\n\n"
-                if msg["type"] in ("done", "error"):
-                    _cleanup_job(job_id)
+            with _jobs_lock:
+                current = _jobs.get(job_id)
+                if not current:
                     break
-            except queue.Empty:
-                with _jobs_lock:
-                    still_running = not _jobs.get(job_id, {}).get("done", True)
-                    label = _jobs.get(job_id, {}).get("label", "job")
-                if not still_running:
-                    yield f"data: {json.dumps({'type': 'ping'})}\n\n"
-                    continue
+                events = [e for e in current.get("events", []) if e.get("id", -1) > last_sent]
+                still_running = not current.get("done", True)
+                label = current.get("label", "job")
+
+            if events:
+                for event in events:
+                    last_sent = event.get("id", last_sent)
+                    yield _sse_event(event)
+                    if event.get("type") in ("done", "error"):
+                        _cleanup_job(job_id)
+                        return
+                continue
+
+            if not still_running:
+                yield f"data: {json.dumps({'type': 'ping'})}\n\n"
+                time.sleep(1)
+                continue
+
+            if time.time() - last_idle >= 20:
                 idle_count += 1
                 if label == "doc":
                     msg = "Still working locally. Some PDF engines do not report internal progress."
@@ -1543,7 +1598,15 @@ def _stream_job(job_id: str):
                     msg = "Still analyzing locally..."
                 else:
                     msg = "Still working locally..."
-                yield f"data: {json.dumps({'type': 'progress', 'msg': msg, 'pct': 0, 'idle': idle_count})}\n\n"
+                idle_event = _emit_job(job_id, {"type": "progress", "msg": msg, "pct": 0, "idle": idle_count})
+                if idle_event:
+                    last_sent = idle_event.get("id", last_sent)
+                    yield _sse_event(idle_event)
+                last_idle = time.time()
+                continue
+
+            yield f"data: {json.dumps({'type': 'ping'})}\n\n"
+            time.sleep(1)
 
     return Response(
         stream_with_context(event_stream()),
@@ -1587,8 +1650,7 @@ def check_ytdlp_route():
 @app.route("/api/convert", methods=["POST"])
 def convert():
     """
-    Documents/images: converted synchronously (fast).
-    Audio/video: converted in background job, returns job_id for SSE streaming.
+    Files/audio/video: converted in background jobs with replayable SSE progress.
     """
     if "file" not in request.files:
         return jsonify({"success": False, "error": "No file provided."}), 400
@@ -1636,6 +1698,14 @@ def convert():
 @app.route("/api/convert/stream/<job_id>")
 def convert_stream(job_id: str):
     return _stream_job(job_id)
+
+
+@app.route("/api/job/<job_id>")
+def job_status(job_id: str):
+    job = _job_snapshot(job_id)
+    if not job:
+        return jsonify({"success": False, "error": "Job not found."}), 404
+    return jsonify({"success": True, **job})
 
 
 @app.route("/api/analyze-video", methods=["POST"])

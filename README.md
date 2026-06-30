@@ -26,7 +26,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend r
 - **Browser-based UI** — drag and drop files, no command line needed
 - **All processing is local** — documents, audio, video all run on your CPU
 - **No size limits** — handles files of any size
-- **Async processing** — file, audio, and video jobs run in background threads with live progress streaming via SSE; the browser never times out
+- **Async processing** — file, audio, and video jobs run in background threads with reconnectable progress streaming via SSE; the browser never times out
 - **Deep video analysis** — frame extraction, SSIM deduplication, parallel OCR, SRT-guided semantic frame selection, optional Claude Vision
 - **YouTube support** — paste any YouTube URL, get a full analysis report
 - **Claude Vision** — optional frame descriptions via Anthropic API (works without it too)
@@ -76,6 +76,9 @@ pip install pytesseract
 ```
 
 MinerU PDF conversion uses the same streamed background job flow as the other file engines because CPU-only parsing can take several minutes on larger PDFs.
+
+**OpenDataLoader PDF** is installed by `requirements.txt` as the benchmark PDF
+engine. It is local/CPU-only, but the upstream package expects Java 11+ on PATH.
 
 ### 4. Run
 
@@ -155,6 +158,10 @@ The gear icon turns green when a key is detected.
 Drop any supported file onto the left panel. Supported formats: PDF, DOCX, DOC, PPTX, PPT, XLSX, XLS, ODT, RTF, HTML, CSV, JSON, XML, YAML, JPG, PNG, GIF, WebP, BMP, TIFF, ZIP, EPUB, TXT, MD.
 
 Click **Convert to Markdown**. The left panel streams live progress; output appears in the right panel with Raw Markdown and Preview tabs.
+
+If the browser connection drops or you refresh the page while Flask is still
+running, the dashboard reconnects to the existing job instead of starting the
+conversion again. Finished job events are kept for one hour for recovery.
 
 ### Transcribing audio
 
@@ -277,12 +284,18 @@ Then stream progress via `GET /api/convert/stream/<job_id>`.
 ### `GET /api/convert/stream/<job_id>`
 
 Server-Sent Events stream for standard file, audio, video, and MinerU PDF jobs.
+Streams replay prior events, so clients can reconnect with `?since=<last_event_id>`.
 
 Events:
 - `{ "type": "progress", "msg": "...", "pct": 42 }` — progress update
 - `{ "type": "done", "markdown": "...", "stats": {...} }` — completed
 - `{ "type": "error", "error": "..." }` — failed
 - `{ "type": "ping" }` — keepalive
+
+### `GET /api/job/<job_id>`
+
+Returns current job status and replayable event history. The frontend uses this
+to restore an active conversion after refresh or connection loss.
 
 ### `POST /api/analyze-video`
 

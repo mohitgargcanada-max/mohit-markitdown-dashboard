@@ -1120,7 +1120,9 @@
   let currentFilename = null;
   let activeTab = 'raw';
   let inputMode = 'file';
+  let activeJobRun = 0;
 
+  const ACTIVE_JOB_KEY = 'markitdown-dashboard-active-job';
   const AUDIO_EXTS = new Set(['mp3','wav','m4a','ogg','flac','aac','wma','opus']);
   const VIDEO_EXTS = new Set(['mp4','mkv','mov','avi','webm','flv','wmv','m4v']);
 
@@ -1133,6 +1135,30 @@
     mp4:'🎬', mkv:'🎬', mov:'🎬', avi:'🎬', webm:'🎬', flv:'🎬', wmv:'🎬', m4v:'🎬',
   };
   const getIcon = ext => FILE_ICONS[ext.toLowerCase()] || '📄';
+
+  function readActiveJob() {
+    try {
+      return JSON.parse(localStorage.getItem(ACTIVE_JOB_KEY) || 'null');
+    } catch(e) {
+      return null;
+    }
+  }
+  function saveActiveJob(job) {
+    try { localStorage.setItem(ACTIVE_JOB_KEY, JSON.stringify(job)); } catch(e) {}
+  }
+  function clearActiveJob(jobId) {
+    var existing = readActiveJob();
+    if (!jobId || !existing || existing.jobId === jobId) {
+      try { localStorage.removeItem(ACTIVE_JOB_KEY); } catch(e) {}
+    }
+  }
+  function updateActiveJob(jobId, patch) {
+    var existing = readActiveJob();
+    if (!existing || existing.jobId !== jobId) return;
+    Object.keys(patch).forEach(function(k) { existing[k] = patch[k]; });
+    existing.updatedAt = Date.now();
+    saveActiveJob(existing);
+  }
 
   function formatBytes(b) {
     if (b < 1024) return b + ' B';
@@ -1449,27 +1475,89 @@
   /* ── Shared SSE stream handler ── */
   async function streamJob(jobId, filename, basePath) {
     basePath = basePath || '/api/analyze-video/stream/';
-    await new Promise(function(resolve) {
-      var sse = new EventSource(basePath + jobId);
-      sse.onmessage = function(e) {
-        var msg = JSON.parse(e.data);
-        if (msg.type === 'ping') return;
-        if (msg.type === 'progress') {
-          addLogLine(msg.msg);
-          if (msg.pct) setProgress(msg.pct, msg.msg.length > 55 ? msg.msg.slice(0,55)+'...' : msg.msg);
-        }
-        if (msg.type === 'done') {
-          sse.close(); hideProgress(); clearProgressLog();
-          showOutput(msg.markdown, msg.stats, filename, true); resolve();
-        }
-        if (msg.type === 'error') {
-          sse.close(); hideProgress(); showError(msg.error || 'Analysis failed.'); resolve();
-        }
-      };
-      sse.onerror = function() {
-        sse.close(); hideProgress(); showError('Stream connection lost.'); resolve();
-      };
+    var existing = readActiveJob();
+    var lastEventId = existing && existing.jobId === jobId ? (existing.lastEventId || -1) : -1;
+    var runId = ++activeJobRun;
+    saveActiveJob({
+      jobId: jobId,
+      filename: filename,
+      basePath: basePath,
+      lastEventId: lastEventId,
+      updatedAt: Date.now()
     });
+
+    await new Promise(function(resolve) {
+      function connect() {
+        if (runId !== activeJobRun) { resolve(); return; }
+        var meta = readActiveJob() || {};
+        var since = meta.lastEventId != null && meta.lastEventId >= 0
+          ? '?since=' + encodeURIComponent(meta.lastEventId)
+          : '';
+        var sse = new EventSource(basePath + jobId + since);
+        sse.onmessage = function(e) {
+          var msg = JSON.parse(e.data);
+          if (e.lastEventId !== '') {
+            updateActiveJob(jobId, {lastEventId: parseInt(e.lastEventId, 10)});
+          } else if (msg.id != null) {
+            updateActiveJob(jobId, {lastEventId: msg.id});
+          }
+          if (msg.type === 'ping') return;
+          if (msg.type === 'progress') {
+            addLogLine(msg.msg);
+            if (msg.pct) setProgress(msg.pct, msg.msg.length > 55 ? msg.msg.slice(0,55)+'...' : msg.msg);
+          }
+          if (msg.type === 'done') {
+            sse.close(); hideProgress(); clearProgressLog(); clearActiveJob(jobId);
+            showOutput(msg.markdown, msg.stats, filename, true); resolve();
+          }
+          if (msg.type === 'error') {
+            sse.close(); clearActiveJob(jobId); hideProgress(); showError(msg.error || 'Analysis failed.'); resolve();
+          }
+        };
+        sse.onerror = function() {
+          sse.close();
+          if (runId !== activeJobRun) { resolve(); return; }
+          addLogLine('Connection lost. Reconnecting to the same running job...');
+          setProgress(0, 'Reconnecting...');
+          setTimeout(connect, 3000);
+        };
+      }
+      connect();
+    });
+  }
+
+  async function resumeActiveJob() {
+    var job = readActiveJob();
+    if (!job || !job.jobId) return;
+    try {
+      var res = await fetch('/api/job/' + job.jobId);
+      if (!res.ok) { clearActiveJob(job.jobId); return; }
+      var data = await res.json();
+      if (!data.success) { clearActiveJob(job.jobId); return; }
+
+      var terminal = null;
+      for (var i = data.events.length - 1; i >= 0; i--) {
+        if (data.events[i].type === 'done' || data.events[i].type === 'error') {
+          terminal = data.events[i]; break;
+        }
+      }
+      if (terminal && terminal.type === 'done') {
+        clearActiveJob(job.jobId);
+        showOutput(terminal.markdown, terminal.stats, job.filename || 'output.md', true);
+        return;
+      }
+      if (terminal && terminal.type === 'error') {
+        clearActiveJob(job.jobId);
+        showError(terminal.error || 'Conversion failed.');
+        return;
+      }
+
+      showProgress('Reconnecting to running job...');
+      addLogLine('Reconnected to existing job: ' + (job.filename || job.jobId));
+      await streamJob(job.jobId, job.filename || 'output.md', job.basePath || '/api/analyze-video/stream/');
+    } catch(e) {
+      addLogLine('Could not reconnect yet. The job will be retried if it is still running.');
+    }
   }
 
   /* ── Progress bar ── */
@@ -1756,6 +1844,7 @@
 
   /* ── Init ── */
   checkStatus();
+  resumeActiveJob();
 </script>
 
 </body>

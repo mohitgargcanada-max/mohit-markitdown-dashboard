@@ -18,6 +18,7 @@ different tools:
 
 - `auto` / `3tier-pymupdf`: PyMuPDF4LLM first, then image-page vision fallback.
 - `3tier-opendataloader`: OpenDataLoader first, then image-page vision fallback.
+  This path uses the installed `opendataloader_pdf` API directly.
 - `3tier-mineru`: MinerU local parser first, then image-page vision fallback.
   This explicit option reports an install message when MinerU is unavailable;
   it does not silently change the original default pipeline.
@@ -51,6 +52,9 @@ Implemented here:
 - Standard file conversions, audio/video jobs, and direct PDF engines all stream
   progress through the shared job/SSE path so the UI does not leave users
   guessing during long local CPU steps.
+- Job progress is replayable by event id, and the frontend stores the active
+  job id locally so browser refreshes or transient SSE disconnects reconnect to
+  the same running job instead of starting over.
 - Long processing commands default to no timeout. Set
   `MARKITDOWN_PROCESS_TIMEOUT_SEC=<seconds>` only if you want an operational
   safety cutoff.
