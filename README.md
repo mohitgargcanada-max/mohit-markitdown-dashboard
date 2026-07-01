@@ -173,6 +173,10 @@ after an app or laptop restart the dashboard can resume the same YouTube job
 from the saved stage. If the video was already downloaded, it is reused; after
 final Markdown is written, the downloaded media folder is deleted.
 
+On Windows, the backend requests "system required" power state while any
+conversion job is active. The screen can lock or turn off, but Windows should
+not idle-sleep and suspend the running conversion.
+
 ### Transcribing audio
 
 Drop an audio file (MP3, WAV, M4A, FLAC, OGG, AAC, WMA, OPUS). The app uploads instantly and streams transcription progress in a live log. Output is a timestamped Markdown transcript.
@@ -446,6 +450,11 @@ On CPU, Whisper processes audio at roughly 1× realtime. A 10-minute video takes
 ```powershell
 pip install torch --index-url https://download.pytorch.org/whl/cu121
 ```
+
+**Conversion stops when the laptop locks**
+The app prevents Windows idle sleep while jobs are active. If conversion still
+stops, check Windows power settings for lid-close sleep, hibernate, battery
+saver, or corporate policies; those can still suspend the whole machine.
 
 **YouTube download fails**
 Update yt-dlp (YouTube frequently changes their API):

@@ -64,6 +64,10 @@ Implemented here:
   under `.markitdown_jobs/<job_id>` so the app can resume after a Flask/laptop
   restart. Successful jobs delete the downloaded media folder after Markdown is
   saved. This is stage-level resume, not a mid-Whisper or mid-Vision checkpoint.
+- On Windows, a lightweight watchdog calls `SetThreadExecutionState` while any
+  job is active so lock-screen idle sleep does not suspend long CPU conversions.
+  It does not override lid-close sleep, hibernate, battery saver, or device
+  management policy.
 - Long processing commands default to no timeout. Set
   `MARKITDOWN_PROCESS_TIMEOUT_SEC=<seconds>` only if you want an operational
   safety cutoff.

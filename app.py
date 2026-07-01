@@ -1404,6 +1404,47 @@ def _job_snapshot(job_id: str):
         }
 
 
+_awake_lock_active = False
+
+
+def _jobs_have_active_work() -> bool:
+    with _jobs_lock:
+        return any(not job.get("done", True) for job in _jobs.values())
+
+
+def _set_windows_awake(active: bool):
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        es_continuous = 0x80000000
+        es_system_required = 0x00000001
+        flags = es_continuous | (es_system_required if active else 0)
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+    except Exception:
+        pass
+
+
+def _keep_awake_watchdog():
+    if os.name != "nt":
+        return
+    global _awake_lock_active
+    while True:
+        active = _jobs_have_active_work()
+        if active:
+            _set_windows_awake(True)
+            _awake_lock_active = True
+        elif _awake_lock_active:
+            _set_windows_awake(False)
+            _awake_lock_active = False
+        time.sleep(45)
+
+
+def _start_keep_awake_watchdog():
+    threading.Thread(target=_keep_awake_watchdog, daemon=True).start()
+
+
 def _cleanup_upload_path(path: str):
     """Remove one uploaded file and its per-upload temp directory."""
     try:
@@ -2194,6 +2235,7 @@ def save_settings():
 
 # ── Startup ───────────────────────────────────────────────────────────────────
 _load_persistent_jobs()
+_start_keep_awake_watchdog()
 
 if __name__ == "__main__":
     print("\n" + "=" * 55)
