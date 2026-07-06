@@ -148,7 +148,8 @@ def transcribe_and_get_segments(
     video_path: str,
     work_dir: str,
     duration_sec: float,
-    progress_cb=None
+    progress_cb=None,
+    translate_to_english: bool = False
 ) -> tuple[list[TranscriptSegment], str, float]:
     """
     Extract audio + transcribe. Returns (segments, language, duration).
@@ -175,7 +176,8 @@ def transcribe_and_get_segments(
 
     has_gpu, device = _detect_gpu()
     model_size, compute_type = _choose_whisper_model(has_gpu, duration_sec)
-    p(f"Transcribing with Whisper {model_size} on {device} (compute={compute_type})...")
+    task_label = "translating to English" if translate_to_english else "transcribing"
+    p(f"Whisper {task_label} with {model_size} on {device} (compute={compute_type})...")
 
     # faster-whisper
     try:
@@ -183,13 +185,15 @@ def transcribe_and_get_segments(
         model = WhisperModel(model_size, device=device, compute_type=compute_type)
         raw_segs, info = model.transcribe(
             audio_path,
+            task="translate" if translate_to_english else "transcribe",
             beam_size=3 if model_size == "tiny" else 5,
             vad_filter=True,           # skip silent sections — faster
             vad_parameters={"min_silence_duration_ms": 500}
         )
         segs = [TranscriptSegment(s.start, s.end, s.text.strip()) for s in raw_segs]
-        p(f"Whisper done: {len(segs)} segments, language={info.language}")
-        return segs, info.language, info.duration
+        lang = f"{info.language}->en" if translate_to_english else info.language
+        p(f"Whisper done: {len(segs)} segments, language={lang}")
+        return segs, lang, info.duration
     except ImportError:
         pass
     except Exception as e:
@@ -199,11 +203,12 @@ def transcribe_and_get_segments(
     try:
         import whisper
         model = whisper.load_model("base")
-        result = model.transcribe(audio_path)
+        result = model.transcribe(audio_path, task="translate" if translate_to_english else "transcribe")
         segs = [TranscriptSegment(s["start"], s["end"], s["text"].strip())
                 for s in result.get("segments", [])]
         p(f"Whisper done: {len(segs)} segments")
-        return segs, result.get("language", "unknown"), 0.0
+        lang = result.get("language", "unknown")
+        return segs, f"{lang}->en" if translate_to_english else lang, 0.0
     except Exception as e:
         p(f"whisper error: {e}")
 
@@ -627,7 +632,8 @@ def analyze_video(
     start_sec: float | None = None,
     end_sec: float | None = None,
     transcript_segments: list[TranscriptSegment] | None = None,
-    transcript_language: str = ""
+    transcript_language: str = "",
+    translate_to_english: bool = False
 ) -> VideoAnalysisResult:
     """
     Fast parallel pipeline:
@@ -677,7 +683,8 @@ def analyze_video(
                 return
             segs, lang, dur2 = transcribe_and_get_segments(
                 video_path, work_dir, dur,
-                progress_cb=lambda msg: p(f"[Audio] {msg}")
+                progress_cb=lambda msg: p(f"[Audio] {msg}"),
+                translate_to_english=translate_to_english
             )
             whisper_result[0] = (segs, lang, dur2)
 

@@ -182,13 +182,19 @@ def make_markitdown():
 
 
 # ── Audio transcription ───────────────────────────────────────────────────────
-def transcribe_audio_file(audio_path: str) -> tuple[bool, str]:
+def transcribe_audio_file(audio_path: str, translate_to_english: bool = False) -> tuple[bool, str]:
+    task_label = "English Translation" if translate_to_english else "Transcript"
     try:
         from faster_whisper import WhisperModel
         model = WhisperModel("base", device="cpu", compute_type="int8")
-        segments, info = model.transcribe(audio_path, beam_size=5)
-        lines = ["# Transcript\n",
-                 f"**Language:** {info.language}  ",
+        segments, info = model.transcribe(
+            audio_path,
+            beam_size=5,
+            task="translate" if translate_to_english else "transcribe",
+        )
+        language = f"{info.language}->en" if translate_to_english else info.language
+        lines = [f"# {task_label}\n",
+                 f"**Language:** {language}  ",
                  f"**Duration:** {info.duration:.1f}s\n", "---\n"]
         for seg in segments:
             lines.append(f"[{seg.start:.1f}s -> {seg.end:.1f}s] {seg.text.strip()}\n")
@@ -199,9 +205,10 @@ def transcribe_audio_file(audio_path: str) -> tuple[bool, str]:
     try:
         import whisper
         model  = whisper.load_model("base")
-        result = model.transcribe(audio_path)
+        result = model.transcribe(audio_path, task="translate" if translate_to_english else "transcribe")
         text   = result.get("text", "").strip()
-        return (True, f"# Transcript\n\n{text}\n") if text else (False, "Whisper produced no output.")
+        title  = "# English Translation" if translate_to_english else "# Transcript"
+        return (True, f"{title}\n\n{text}\n") if text else (False, "Whisper produced no output.")
     except ImportError: pass
     except Exception as e:
         return False, f"whisper failed: {e}"
@@ -1302,6 +1309,7 @@ def _load_persistent_jobs():
             next_id = max([e.get("id", -1) for e in events], default=-1) + 1
             done = bool(data.get("done", False))
             label = data.get("label", "")
+            resumable = not done and label in {"yt", "doc"}
             _jobs[job_id] = {
                 "done": done,
                 "label": label,
@@ -1311,7 +1319,7 @@ def _load_persistent_jobs():
                 "finished_at": data.get("finished_at"),
                 "success": data.get("success"),
                 "running": False,
-                "needs_resume": (not done and label == "yt"),
+                "needs_resume": resumable,
                 "meta": data.get("meta", {}),
                 "job_dir": str(meta_path.parent),
             }
@@ -1332,6 +1340,50 @@ def _start_youtube_resume(job_id: str):
     _save_persistent_job(job_id)
     threading.Thread(target=_run_youtube_job, args=(job_id, url, options), daemon=True).start()
     return True
+
+
+def _start_document_resume(job_id: str):
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job or job.get("done") or job.get("running") or job.get("label") != "doc":
+            return False
+        meta = dict(job.get("meta", {}))
+        backend = meta.get("backend", "auto")
+        filenames = meta.get("filenames", [])
+        paths = meta.get("input_paths", [])
+        if not paths:
+            return False
+        job["running"] = True
+        job["needs_resume"] = False
+    existing = [p for p in paths if p and os.path.exists(p)]
+    if len(existing) != len(paths):
+        _finish_job(job_id, False, error="Cannot resume PDF job: saved input file is missing.")
+        return False
+    _save_persistent_job(job_id)
+    if len(existing) > 1:
+        threading.Thread(
+            target=_run_document_batch_job,
+            args=(job_id, existing, filenames, backend),
+            daemon=True,
+        ).start()
+    else:
+        filename = filenames[0] if filenames else Path(existing[0]).name
+        threading.Thread(
+            target=_run_document_job,
+            args=(job_id, existing[0], filename, backend),
+            daemon=True,
+        ).start()
+    return True
+
+
+def _start_job_resume(job_id: str):
+    with _jobs_lock:
+        label = (_jobs.get(job_id) or {}).get("label", "")
+    if label == "yt":
+        return _start_youtube_resume(job_id)
+    if label == "doc":
+        return _start_document_resume(job_id)
+    return False
 
 
 def _emit_job(job_id: str, msg: dict):
@@ -1490,6 +1542,11 @@ def _parse_int(value):
         return None
 
 
+def _wants_english_output(data) -> bool:
+    value = (data.get("output_language") or data.get("transcript_language") or "").strip().lower()
+    return value in {"en", "english", "translate_en", "translate_to_english"}
+
+
 def _video_options(data) -> dict:
     return {
         "frame_interval_sec": _parse_int(data.get("frame_interval")),
@@ -1499,6 +1556,7 @@ def _video_options(data) -> dict:
         "focus_prompt": (data.get("focus_prompt") or "").strip(),
         "start_sec": _parse_float(data.get("start_sec")),
         "end_sec": _parse_float(data.get("end_sec")),
+        "translate_to_english": _wants_english_output(data),
     }
 
 
@@ -1550,18 +1608,20 @@ def _fetch_youtube_caption_segments(url: str, start_sec=None, end_sec=None):
 
 
 # ── Background: audio transcription ──────────────────────────────────────────
-def _run_audio_job(job_id: str, audio_path: str):
+def _run_audio_job(job_id: str, audio_path: str, options: dict = None):
     def progress(msg, pct=0):
         _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct})
 
     try:
+        options = options or {}
+        translate_to_english = bool(options.get("translate_to_english"))
         w = check_whisper()
         if not w["available"]:
             _finish_job(job_id, False, error="Whisper not installed.\nRun: pip install faster-whisper")
             return
 
-        progress("Transcribing audio with Whisper...", 20)
-        success, content = transcribe_audio_file(audio_path)
+        progress("Translating audio to English with Whisper..." if translate_to_english else "Transcribing audio with Whisper...", 20)
+        success, content = transcribe_audio_file(audio_path, translate_to_english=translate_to_english)
 
         if success:
             stats = {
@@ -1581,11 +1641,13 @@ def _run_audio_job(job_id: str, audio_path: str):
 
 
 # ── Background: video transcription (audio-only, no frame analysis) ───────────
-def _run_video_audio_job(job_id: str, video_path: str, filename: str):
+def _run_video_audio_job(job_id: str, video_path: str, filename: str, options: dict = None):
     def progress(msg, pct=0):
         _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct})
 
     try:
+        options = options or {}
+        translate_to_english = bool(options.get("translate_to_english"))
         if not check_ffmpeg():
             _finish_job(job_id, False, error=(
                 "ffmpeg not found.\nInstall: winget install ffmpeg\nThen restart app.py."
@@ -1613,9 +1675,14 @@ def _run_video_audio_job(job_id: str, video_path: str, filename: str):
             _finish_job(job_id, False, error="ffmpeg failed to extract audio track.")
             return
 
-        progress("Transcribing with Whisper (this may take a few minutes)...", 40)
+        progress(
+            "Translating to English with Whisper (this may take a few minutes)..."
+            if translate_to_english else
+            "Transcribing with Whisper (this may take a few minutes)...",
+            40,
+        )
         try:
-            success, content = transcribe_audio_file(audio_path)
+            success, content = transcribe_audio_file(audio_path, translate_to_english=translate_to_english)
         finally:
             try: os.remove(audio_path)
             except: pass
@@ -1682,12 +1749,14 @@ def _backend_label(backend: str, filename: str = "") -> str:
 def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
     pct = {"value": 12}
     label = _backend_label(backend, filename)
+    success_done = False
 
     def progress(msg):
         pct["value"] = _document_progress_pct(msg, pct["value"])
         _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct["value"]})
 
     try:
+        _update_job_meta(job_id, stage="processing", backend=backend, filenames=[filename], input_paths=[doc_path])
         _emit_job(job_id, {"type": "progress", "msg": f"Uploaded {filename}. Starting {label}...", "pct": 12})
         success, content = convert_document(
             doc_path, backend=backend, api_key=_api_key, progress_cb=progress
@@ -1701,24 +1770,31 @@ def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):
             }
             _emit_job(job_id, {"type": "progress", "msg": "Done!", "pct": 100})
             _finish_job(job_id, True, markdown=content, stats=stats)
+            _update_job_meta(job_id, stage="done")
+            success_done = True
         else:
             _finish_job(job_id, False, error=content)
     except Exception as e:
         _finish_job(job_id, False, error=str(e))
     finally:
-        _cleanup_upload_path(doc_path)
+        with _jobs_lock:
+            durable = bool((_jobs.get(job_id) or {}).get("job_dir"))
+        if success_done or not durable:
+            _cleanup_upload_path(doc_path)
 
 
 def _run_document_batch_job(job_id: str, doc_paths: list[str], filenames: list[str], backend: str):
     pct = {"value": 8}
     total = len(doc_paths)
     label = _backend_label(backend, filenames[0] if filenames else "")
+    success_done = False
 
     def progress(msg):
         pct["value"] = min(max(pct["value"] + 2, 12), 92)
         _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct["value"]})
 
     try:
+        _update_job_meta(job_id, stage="processing", backend=backend, filenames=filenames, input_paths=doc_paths)
         _emit_job(job_id, {
             "type": "progress",
             "msg": f"Uploaded {total} PDFs. Starting batch {label}...",
@@ -1755,12 +1831,17 @@ def _run_document_batch_job(job_id: str, doc_paths: list[str], filenames: list[s
             }
             _emit_job(job_id, {"type": "progress", "msg": "Batch done!", "pct": 100})
             _finish_job(job_id, True, markdown=combined, stats=stats)
+            _update_job_meta(job_id, stage="done")
+            success_done = True
         else:
             _finish_job(job_id, False, error="All batch conversions failed:\n" + "\n".join(errors))
     except Exception as e:
         _finish_job(job_id, False, error=str(e))
     finally:
-        _cleanup_upload_paths(doc_paths)
+        with _jobs_lock:
+            durable = bool((_jobs.get(job_id) or {}).get("job_dir"))
+        if success_done or not durable:
+            _cleanup_upload_paths(doc_paths)
 
 
 # ── Background: deep video analysis ──────────────────────────────────────────
@@ -2011,6 +2092,28 @@ def _save_uploads(files) -> list[str]:
     return saved
 
 
+def _save_uploads_to_dir(files, upload_dir: Path) -> list[str]:
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    saved = []
+    used = set()
+    for idx, file in enumerate(files, start=1):
+        safe_name = re.sub(r'[^\w.\-]', '_', Path(file.filename).name)
+        if not safe_name:
+            safe_name = f"upload_{idx}_{secrets.token_hex(4)}.pdf"
+        stem = Path(safe_name).stem
+        suffix = Path(safe_name).suffix
+        candidate = safe_name
+        n = 2
+        while candidate.lower() in used:
+            candidate = f"{stem}_{n}{suffix}"
+            n += 1
+        used.add(candidate.lower())
+        out_path = upload_dir / candidate
+        file.save(str(out_path))
+        saved.append(str(out_path))
+    return saved
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.route("/")
 def index():
@@ -2054,9 +2157,16 @@ def convert():
         if any(ext not in ALLOWED_EXTENSIONS for ext in exts):
             return jsonify({"success": False, "error": "One or more file types are not supported."}), 400
         backend = request.form.get("backend", "auto")
-        tmp_paths = _save_uploads(uploaded_files)
         filenames = [f.filename for f in uploaded_files]
-        job_id = _make_job("doc")
+        job_id = _make_job("doc", persistent=True, meta={
+            "kind": "pdf_batch",
+            "backend": backend,
+            "filenames": filenames,
+            "stage": "queued",
+        })
+        job_dir = Path(_jobs[job_id]["job_dir"])
+        tmp_paths = _save_uploads_to_dir(uploaded_files, job_dir / "input")
+        _update_job_meta(job_id, input_paths=tmp_paths, stage="uploaded")
         threading.Thread(
             target=_run_document_batch_job,
             args=(job_id, tmp_paths, filenames, backend),
@@ -2069,31 +2179,45 @@ def convert():
     if ext not in ALLOWED_EXTENSIONS:
         return jsonify({"success": False, "error": f"File type '{ext}' not supported."}), 400
 
-    tmp_path = _save_upload(file)
-
     # Audio — background job
     if ext in AUDIO_EXTS:
+        tmp_path = _save_upload(file)
+        options = _video_options(request.form)
         job_id = _make_job("audio")
         threading.Thread(
             target=_run_audio_job,
-            args=(job_id, tmp_path),
+            args=(job_id, tmp_path, options),
             daemon=True
         ).start()
         return jsonify({"success": True, "job_id": job_id, "async": True})
 
     # Video (audio-only mode) — background job
     if ext in VIDEO_EXTS:
+        tmp_path = _save_upload(file)
+        options = _video_options(request.form)
         job_id = _make_job("video")
         threading.Thread(
             target=_run_video_audio_job,
-            args=(job_id, tmp_path, file.filename),
+            args=(job_id, tmp_path, file.filename, options),
             daemon=True
         ).start()
         return jsonify({"success": True, "job_id": job_id, "async": True})
 
     # Documents / images — background job with live progress.
     backend = request.form.get("backend", "auto")
-    job_id = _make_job("doc")
+    if ext == ".pdf":
+        job_id = _make_job("doc", persistent=True, meta={
+            "kind": "pdf",
+            "backend": backend,
+            "filenames": [file.filename],
+            "stage": "queued",
+        })
+        job_dir = Path(_jobs[job_id]["job_dir"])
+        tmp_path = _save_uploads_to_dir([file], job_dir / "input")[0]
+        _update_job_meta(job_id, input_paths=[tmp_path], stage="uploaded")
+    else:
+        tmp_path = _save_upload(file)
+        job_id = _make_job("doc")
     threading.Thread(
         target=_run_document_job,
         args=(job_id, tmp_path, file.filename, backend),
@@ -2113,7 +2237,7 @@ def job_status(job_id: str):
     if not job:
         return jsonify({"success": False, "error": "Job not found."}), 404
     if job.get("needs_resume"):
-        _start_youtube_resume(job_id)
+        _start_job_resume(job_id)
         job = _job_snapshot(job_id) or job
     return jsonify({"success": True, **job})
 

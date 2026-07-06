@@ -993,6 +993,14 @@
       </select>
     </div>
 
+    <div class="backend-select-wrap" id="outputLanguageWrap" style="display:none;">
+      <span class="backend-label">Output Language</span>
+      <select class="backend-select" id="outputLanguage">
+        <option value="original" selected>Original language</option>
+        <option value="translate_to_english">English translation</option>
+      </select>
+    </div>
+
     <!-- Deep Analysis toggle (video only) -->
     <div class="deep-analysis-toggle" id="deepAnalysisToggle" style="display:none;">
       <div class="toggle-row">
@@ -1242,10 +1250,12 @@
       document.getElementById('deepAnalysisToggle').style.display = 'block';
       document.getElementById('deepAnalysisCheck').checked = true;
       document.getElementById('deepSettings').style.display = 'block';
+      document.getElementById('outputLanguageWrap').style.display = 'flex';
       btn.innerHTML = '<span>&#9654;</span> Analyse YouTube Video';
       btn.disabled = !document.getElementById('youtubeUrl').value.trim();
     } else {
       document.getElementById('deepAnalysisToggle').style.display = 'none';
+      document.getElementById('outputLanguageWrap').style.display = 'none';
       btn.innerHTML = '<span>&#9889;</span> Convert to Markdown';
       btn.disabled = true;
     }
@@ -1312,6 +1322,7 @@
       : formatBytes(file.size);
 
     document.getElementById('deepAnalysisToggle').style.display = isVideo ? 'block' : 'none';
+    document.getElementById('outputLanguageWrap').style.display = (isAudio || isVideo) ? 'flex' : 'none';
     if (!isVideo) {
       document.getElementById('deepAnalysisCheck').checked = false;
       document.getElementById('deepSettings').style.display = 'none';
@@ -1339,6 +1350,7 @@
     document.getElementById('deepAnalysisCheck').checked = false;
     document.getElementById('deepSettings').style.display = 'none';
     document.getElementById('backendSelectWrap').style.display = 'none';
+    document.getElementById('outputLanguageWrap').style.display = 'none';
     document.querySelectorAll('.badge').forEach(function(b) { b.classList.remove('active'); });
     clearOutput(); hideError(); clearProgressLog();
   }
@@ -1421,6 +1433,9 @@
       var backend = document.getElementById('backendSelect') ? document.getElementById('backendSelect').value : 'auto';
       if (isAudio || isVideo) backend = 'auto';  // AV always auto
       formData.append('backend', backend);
+      if (isAudio || isVideo) {
+        formData.append('output_language', document.getElementById('outputLanguage').value);
+      }
       var res  = await fetch('/api/convert', { method: 'POST', body: formData });
       var data = await res.json();
 
@@ -1451,6 +1466,7 @@
       frame_width: document.getElementById('frameWidth').value,
       start_sec: document.getElementById('startSec').value,
       end_sec: document.getElementById('endSec').value,
+      output_language: document.getElementById('outputLanguage').value,
       focus_prompt: document.getElementById('focusPrompt').value.trim()
     };
   }

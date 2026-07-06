@@ -162,6 +162,10 @@ Click **Convert to Markdown**. The left panel streams live progress; output appe
 You can select multiple PDFs at once. Multi-PDF jobs run as one batch and return
 one combined Markdown file with headings for each source PDF.
 
+PDF jobs persist their uploaded input files under `.markitdown_jobs/<job_id>` while
+they are unfinished. If Flask or the laptop restarts, the dashboard can relaunch
+the same PDF job from the saved upload instead of requiring a new upload.
+
 For difficult PDFs, the **Local Consensus** engine runs PyMuPDF4LLM,
 OpenDataLoader, and MinerU locally first, then sends only unresolved pages to
 Gemini/Claude Vision.
@@ -181,11 +185,17 @@ not idle-sleep and suspend the running conversion.
 
 Drop an audio file (MP3, WAV, M4A, FLAC, OGG, AAC, WMA, OPUS). The app uploads instantly and streams transcription progress in a live log. Output is a timestamped Markdown transcript.
 
+Use **Output Language → English translation** to have Whisper translate spoken
+audio into English Markdown. This works for many Whisper-supported languages,
+including Hindi, Tamil, Spanish, and French.
+
 Requires: `faster-whisper`
 
 ### Transcribing video (audio only)
 
 Drop a video file (MP4, MKV, MOV, AVI, WebM, FLV, WMV, M4V). Extracts the audio track and transcribes it.
+
+The same Output Language selector can translate the spoken track into English.
 
 Requires: `ffmpeg`, `faster-whisper`
 
@@ -219,6 +229,10 @@ Requires: `ffmpeg`, `faster-whisper`. Optional: `pytesseract`, Anthropic API key
 Downloads the video via yt-dlp, then runs the full deep analysis pipeline.
 When captions are available, the app uses them first and falls back to local
 Whisper only when needed.
+
+For non-English videos, choose **English translation** before starting. If usable
+English captions are not available, local Whisper translates the spoken audio
+into English transcript Markdown.
 
 Requires: `yt-dlp`, `ffmpeg`, `faster-whisper`
 
@@ -275,7 +289,7 @@ Returns installed dependency status.
 
 ### `POST /api/convert`
 
-Upload any supported file. Standard files, audio, and video return a `job_id` for async progress streaming. For PDF batches, send multiple `files` fields; mixed multi-file batches are rejected.
+Upload any supported file. Standard files, audio, and video return a `job_id` for async progress streaming. For PDF batches, send multiple `files` fields; mixed multi-file batches are rejected. Audio/video requests may include `output_language=translate_to_english`.
 
 **Request:** `multipart/form-data` with `file` field.
 
@@ -343,7 +357,7 @@ Same SSE format as `/api/convert/stream`. Done payload includes extra stats:
 
 Start a YouTube download + analysis job.
 
-**Request:** `application/json` — `{ "url": "https://youtube.com/watch?v=..." }`
+**Request:** `application/json` — `{ "url": "https://youtube.com/watch?v=...", "output_language": "translate_to_english" }`
 
 **Response:** `{ "success": true, "job_id": "yt_..." }`
 

@@ -64,6 +64,9 @@ Implemented here:
   under `.markitdown_jobs/<job_id>` so the app can resume after a Flask/laptop
   restart. Successful jobs delete the downloaded media folder after Markdown is
   saved. This is stage-level resume, not a mid-Whisper or mid-Vision checkpoint.
+- PDF jobs also persist their uploaded input files under `.markitdown_jobs/<job_id>`
+  until success, allowing restart resume from the saved PDF upload. Current PDF
+  resume is job-level, not mid-page OCR/layout checkpointing.
 - On Windows, a lightweight watchdog calls `SetThreadExecutionState` while any
   job is active so lock-screen idle sleep does not suspend long CPU conversions.
   It does not override lid-close sleep, hibernate, battery saver, or device
@@ -92,6 +95,8 @@ borrowed from focused video-analysis tools:
 
 - YouTube jobs try source captions first and fall back to local Whisper only
   when captions are unavailable.
+- Audio, video, and YouTube jobs support an English output mode via Whisper
+  `task="translate"` for non-English speech.
 - Deep analysis accepts optional start/end seconds for focused windows.
 - Frame interval, max frame budget, and frame width are user-controlled.
 - Vision mode can be `smart`, `always`, or `never`.
