@@ -159,6 +159,12 @@ Drop any supported file onto the left panel. Supported formats: PDF, DOCX, DOC, 
 
 Click **Convert to Markdown**. The left panel streams live progress; output appears in the right panel with Raw Markdown and Preview tabs.
 
+For DOCX, PPTX, XLSX, HTML, CSV, JSON, XML, TXT, and Markdown files, the
+**Document Engine** selector lets you choose:
+- **Auto**: MarkItDown first, then text-only fallback if needed.
+- **MarkItDown**: best default for structure and formatting.
+- **Text-only**: fast/basic extraction when you only need raw text.
+
 You can select multiple PDFs at once. Multi-PDF jobs run as one batch and return
 one combined Markdown file with headings for each source PDF.
 

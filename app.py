@@ -17,6 +17,9 @@ import json
 import time
 import secrets
 import shutil
+import zipfile
+import html.parser
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from flask import Flask, request, jsonify, send_from_directory, Response, stream_with_context
 
@@ -801,12 +804,21 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
         if progress_cb:
             progress_cb(msg)
 
-    # Non-PDF: markitdown handles everything
+    # Non-PDF: expose a simple engine choice instead of hiding the path.
     if ext != ".pdf":
-        p("Converting with MarkItDown...")
+        if backend == "text-only":
+            p("Converting with text-only extractor...")
+            ok, content = _convert_with_text_only(filepath)
+            p(f"Text-only extractor found {len(content.split())} words." if ok else "Text-only extraction failed.")
+            return ok, content
         ok, content = _convert_with_markitdown(filepath)
         p(f"MarkItDown extracted {len(content.split())} words." if ok else "MarkItDown conversion failed.")
-        return ok, content
+        if ok or backend == "markitdown":
+            return ok, content
+        p("Trying text-only fallback...")
+        ok2, content2 = _convert_with_text_only(filepath)
+        p(f"Text-only fallback found {len(content2.split())} words." if ok2 else "Text-only fallback failed.")
+        return (ok2, content2) if ok2 else (ok, content)
 
     # PDF routing
     if backend == "markitdown":
@@ -1211,6 +1223,104 @@ def _convert_with_markitdown(filepath: str) -> tuple[bool, str]:
         return False, r.stderr.strip() or "Conversion failed with no output."
     except Exception as e:
         return False, f"markitdown failed: {e}"
+
+
+class _HTMLTextExtractor(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        text = (data or "").strip()
+        if text:
+            self.parts.append(text)
+
+
+def _xml_texts(raw: bytes, tags: set[str]) -> list[str]:
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return []
+    out = []
+    for node in root.iter():
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag in tags and node.text and node.text.strip():
+            out.append(node.text.strip())
+    return out
+
+
+def _convert_ooxml_text(filepath: str, ext: str) -> tuple[bool, str]:
+    try:
+        with zipfile.ZipFile(filepath) as zf:
+            if ext == ".docx":
+                parts = []
+                for name in ("word/document.xml", "word/footnotes.xml", "word/endnotes.xml"):
+                    if name in zf.namelist():
+                        parts.extend(_xml_texts(zf.read(name), {"t"}))
+                content = "\n\n".join(parts)
+                return (True, f"# {Path(filepath).stem}\n\n{content}\n") if content.strip() else (False, "No DOCX text found.")
+            if ext == ".pptx":
+                slides = sorted(n for n in zf.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml"))
+                sections = []
+                for idx, name in enumerate(slides, start=1):
+                    text = "\n".join(_xml_texts(zf.read(name), {"t"})).strip()
+                    if text:
+                        sections.append(f"## Slide {idx}\n\n{text}")
+                content = "\n\n".join(sections)
+                return (True, f"# {Path(filepath).stem}\n\n{content}\n") if content else (False, "No PPTX text found.")
+            if ext == ".xlsx":
+                shared = []
+                if "xl/sharedStrings.xml" in zf.namelist():
+                    shared = _xml_texts(zf.read("xl/sharedStrings.xml"), {"t"})
+                sheets = sorted(n for n in zf.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml"))
+                sections = []
+                for idx, name in enumerate(sheets, start=1):
+                    root = ET.fromstring(zf.read(name))
+                    rows = []
+                    for row in root.iter():
+                        if row.tag.rsplit("}", 1)[-1] != "row":
+                            continue
+                        vals = []
+                        for cell in row:
+                            if cell.tag.rsplit("}", 1)[-1] != "c":
+                                continue
+                            cell_type = cell.attrib.get("t")
+                            val = ""
+                            for child in cell:
+                                if child.tag.rsplit("}", 1)[-1] == "v" and child.text:
+                                    val = child.text.strip()
+                                    break
+                            if cell_type == "s" and val.isdigit() and int(val) < len(shared):
+                                val = shared[int(val)]
+                            vals.append(val)
+                        if any(vals):
+                            rows.append("| " + " | ".join(vals) + " |")
+                    if rows:
+                        sections.append(f"## Sheet {idx}\n\n" + "\n".join(rows))
+                content = "\n\n".join(sections)
+                return (True, f"# {Path(filepath).stem}\n\n{content}\n") if content else (False, "No XLSX text found.")
+    except zipfile.BadZipFile:
+        return False, f"{ext.upper()} file is not a readable OOXML zip."
+    except Exception as e:
+        return False, f"Text-only extraction failed: {e}"
+    return False, f"Text-only extraction is not supported for {ext}."
+
+
+def _convert_with_text_only(filepath: str) -> tuple[bool, str]:
+    ext = Path(filepath).suffix.lower()
+    if ext in {".docx", ".pptx", ".xlsx"}:
+        return _convert_ooxml_text(filepath, ext)
+    try:
+        raw = Path(filepath).read_text(encoding="utf-8", errors="replace")
+    except Exception as e:
+        return False, f"Could not read text file: {e}"
+    if ext in {".html", ".htm"}:
+        parser = _HTMLTextExtractor()
+        parser.feed(raw)
+        raw = "\n\n".join(parser.parts)
+    if raw.strip():
+        return True, f"# {Path(filepath).stem}\n\n{raw.strip()}\n"
+    return False, "Text-only extraction produced no text."
 
 
 # ── Background job store ──────────────────────────────────────────────────────
@@ -1879,7 +1989,7 @@ def _document_progress_pct(msg: str, current: int) -> int:
 
 def _backend_label(backend: str, filename: str = "") -> str:
     ext = Path(filename).suffix.lower()
-    labels = {
+    pdf_labels = {
         "auto": "Auto 3-Tier",
         "3tier-local-consensus": "Local Consensus 3-Tier",
         "3tier-opendataloader": "OpenDataLoader 3-Tier",
@@ -1889,8 +1999,13 @@ def _backend_label(backend: str, filename: str = "") -> str:
         "vision": "Vision",
     }
     if ext != ".pdf":
-        return "MarkItDown"
-    return labels.get(backend, backend or "Auto 3-Tier")
+        doc_labels = {
+            "auto": "Auto Document",
+            "markitdown": "MarkItDown",
+            "text-only": "Text-only",
+        }
+        return doc_labels.get(backend, backend or "Auto Document")
+    return pdf_labels.get(backend, backend or "Auto 3-Tier")
 
 
 def _run_document_job(job_id: str, doc_path: str, filename: str, backend: str):

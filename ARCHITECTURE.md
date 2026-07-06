@@ -57,6 +57,9 @@ Implemented here:
   guessing during long local CPU steps.
 - Multiple PDF uploads are accepted as one batch job and return one combined
   Markdown output with source-file headings.
+- Non-PDF document-like files expose a Document Engine selector. Auto keeps
+  MarkItDown as the preferred formatter and falls back to a stdlib text-only
+  extractor for DOCX/PPTX/XLSX/text/web formats when useful.
 - Job progress is replayable by event id, and the frontend stores the active
   job id locally so browser refreshes or transient SSE disconnects reconnect to
   the same running job instead of starting over.

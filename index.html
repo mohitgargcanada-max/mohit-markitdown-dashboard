@@ -1005,7 +1005,7 @@
 
     <!-- Backend selector (docs only) -->
     <div class="backend-select-wrap" id="backendSelectWrap" style="display:none;">
-      <span class="backend-label">PDF Engine</span>
+      <span class="backend-label" id="backendSelectLabel">PDF Engine</span>
       <select class="backend-select" id="backendSelect">
         <option value="auto">⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)</option>
         <option value="3tier-local-consensus">🧩 Local Consensus — PyMuPDF + OpenDataLoader + MinerU + Gemini + Claude</option>
@@ -1159,6 +1159,7 @@
   const ACTIVE_JOB_KEY = 'markitdown-dashboard-active-job';
   const AUDIO_EXTS = new Set(['mp3','wav','m4a','ogg','flac','aac','wma','opus']);
   const VIDEO_EXTS = new Set(['mp4','mkv','mov','avi','webm','flv','wmv','m4v']);
+  const DOC_ENGINE_EXTS = new Set(['docx','pptx','xlsx','html','htm','csv','json','xml','yaml','yml','txt','md']);
 
   const FILE_ICONS = {
     pdf:'📕', docx:'📘', doc:'📘', pptx:'📙', ppt:'📙',
@@ -1372,9 +1373,7 @@
       document.getElementById('deepAnalysisCheck').checked = false;
       document.getElementById('deepSettings').style.display = 'none';
     }
-    // Show backend selector only for PDFs
-    var isPdf = ext === 'pdf';
-    document.getElementById('backendSelectWrap').style.display = isPdf ? 'flex' : 'none';
+    updateBackendOptions(ext, isBatch);
 
     var btn = document.getElementById('convertBtn');
     if (isBatch)       btn.innerHTML = '<span>&#9889;</span> Convert PDF Batch';
@@ -1447,8 +1446,42 @@
   });
 
   /* ── Standard convert ── */
+  function updateBackendOptions(ext, isBatch) {
+    var wrap = document.getElementById('backendSelectWrap');
+    var label = document.getElementById('backendSelectLabel');
+    var select = document.getElementById('backendSelect');
+    var isPdf = ext === 'pdf';
+    var showDocEngine = DOC_ENGINE_EXTS.has(ext) && !isBatch;
+    wrap.style.display = (isPdf || showDocEngine) ? 'flex' : 'none';
+    if (!isPdf && !showDocEngine) return;
+    label.textContent = isPdf ? 'PDF Engine' : 'Document Engine';
+    var options = isPdf ? [
+      ['auto', '⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)'],
+      ['3tier-local-consensus', '🧩 Local Consensus — PyMuPDF + OpenDataLoader + MinerU + Gemini + Claude'],
+      ['3tier-opendataloader', '🔬 Benchmark — OpenDataLoader + Gemini + Claude'],
+      ['3tier-mineru', '🧠 MinerU + Gemini + Claude Vision'],
+      ['markitdown', '📄 markitdown only (fast, text PDFs)'],
+      ['marker', '🔍 Marker OCR only (scanned PDFs)'],
+      ['vision', '🤖 Claude Vision only (best quality, API cost)']
+    ] : [
+      ['auto', '⚡ Auto — MarkItDown, then text-only fallback'],
+      ['markitdown', '📄 MarkItDown — best formatting/default'],
+      ['text-only', '📝 Text-only — fast/basic fallback']
+    ];
+    select.innerHTML = options.map(function(opt) {
+      return '<option value="' + opt[0] + '">' + opt[1] + '</option>';
+    }).join('');
+  }
+
   function selectedBackendLabel(backend, ext) {
-    if (ext !== 'pdf') return 'MarkItDown';
+    if (ext !== 'pdf') {
+      var docLabels = {
+        'auto': 'Auto Document',
+        'markitdown': 'MarkItDown',
+        'text-only': 'Text-only'
+      };
+      return docLabels[backend] || backend || 'Auto Document';
+    }
     var labels = {
       'auto': 'Auto 3-Tier',
       '3tier-local-consensus': 'Local Consensus 3-Tier',
@@ -1477,7 +1510,9 @@
 
     try {
       setProgress(10, 'Uploading...');
-      var backend = document.getElementById('backendSelect') ? document.getElementById('backendSelect').value : 'auto';
+      var backend = document.getElementById('backendSelectWrap').style.display !== 'none'
+        ? document.getElementById('backendSelect').value
+        : 'auto';
       if (isAudio || isVideo) backend = 'auto';  // AV always auto
       formData.append('backend', backend);
       if (isAudio || isVideo) {
