@@ -95,9 +95,17 @@ borrowed from focused video-analysis tools:
 
 - YouTube jobs try source captions first and fall back to local Whisper only
   when captions are unavailable.
+- YouTube has a transcript-only fast lane that skips frames, OCR, and Vision.
+  It uses captions first and falls back to audio-only Whisper.
+- Uploaded/pasted transcripts are formatted locally into Markdown without media
+  processing.
 - Audio, video, and YouTube jobs support an English output mode via Whisper
   `task="translate"` for non-English speech.
 - Deep analysis accepts optional start/end seconds for focused windows.
 - Frame interval, max frame budget, and frame width are user-controlled.
 - Vision mode can be `smart`, `always`, or `never`.
 - An optional focus question is passed into the report and Vision prompt.
+- Future Chrome extension: capture the transcript visible in the browser
+  (YouTube or other video pages) and send it to `/api/transcript`. This is useful
+  but should remain an optional helper around the local dashboard, not a required
+  dependency.

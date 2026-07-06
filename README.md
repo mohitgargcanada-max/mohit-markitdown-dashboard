@@ -191,6 +191,12 @@ including Hindi, Tamil, Spanish, and French.
 
 Requires: `faster-whisper`
 
+### Formatting an existing transcript
+
+Click **Transcript**, upload or paste `.txt`, `.srt`, `.vtt`, or Markdown
+transcript text, then format it into clean Markdown. This is the fastest path
+when you already have a transcript and do not need the app to process media.
+
 ### Transcribing video (audio only)
 
 Drop a video file (MP4, MKV, MOV, AVI, WebM, FLV, WMV, M4V). Extracts the audio track and transcribes it.
@@ -224,7 +230,8 @@ Requires: `ffmpeg`, `faster-whisper`. Optional: `pytesseract`, Anthropic API key
 
 1. Click the **▶ YouTube** tab
 2. Paste any YouTube URL
-3. Click **Analyse YouTube Video**
+3. Choose **Deep analysis** or **Fast transcript**
+4. Click **Analyse YouTube Video**
 
 Downloads the video via yt-dlp, then runs the full deep analysis pipeline.
 When captions are available, the app uses them first and falls back to local
@@ -233,6 +240,9 @@ Whisper only when needed.
 For non-English videos, choose **English translation** before starting. If usable
 English captions are not available, local Whisper translates the spoken audio
 into English transcript Markdown.
+
+**Fast transcript** skips frames, OCR, and Vision. It tries YouTube captions
+first, then falls back to audio-only Whisper if captions are unavailable.
 
 Requires: `yt-dlp`, `ffmpeg`, `faster-whisper`
 
@@ -309,6 +319,16 @@ Upload any supported file. Standard files, audio, and video return a `job_id` fo
 
 Then stream progress via `GET /api/convert/stream/<job_id>`.
 
+### `POST /api/transcript`
+
+Format uploaded or pasted transcript text into Markdown.
+
+**Request:** `multipart/form-data` with `file` or `text`.
+
+**Response:** `{ "success": true, "job_id": "job_..." }`
+
+Stream progress via `GET /api/convert/stream/<job_id>`.
+
 ### `GET /api/convert/stream/<job_id>`
 
 Server-Sent Events stream for standard file, audio, video, and MinerU PDF jobs.
@@ -357,7 +377,7 @@ Same SSE format as `/api/convert/stream`. Done payload includes extra stats:
 
 Start a YouTube download + analysis job.
 
-**Request:** `application/json` — `{ "url": "https://youtube.com/watch?v=...", "output_language": "translate_to_english" }`
+**Request:** `application/json` — `{ "url": "https://youtube.com/watch?v=...", "youtube_mode": "transcript", "output_language": "translate_to_english" }`
 
 **Response:** `{ "success": true, "job_id": "yt_..." }`
 

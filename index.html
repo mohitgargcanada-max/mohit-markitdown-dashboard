@@ -327,6 +327,17 @@
       font-size: 13px; color: var(--text); font-family: var(--sans);
     }
     .yt-url-input::placeholder { color: var(--text-faint); }
+    .transcript-textarea {
+      width: 100%; min-height: 150px; resize: vertical;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); color: var(--text);
+      padding: 10px 12px; font-family: var(--mono); font-size: 12px;
+      box-sizing: border-box;
+    }
+    .transcript-file {
+      width: 100%; color: var(--text-dim); font-size: 12px;
+      margin-bottom: 8px;
+    }
     .yt-meta {
       margin-top: 10px;
       background: var(--surface2); border: 1px solid var(--border);
@@ -887,6 +898,7 @@
       <div class="input-tabs">
         <button class="input-tab active" id="tabFile" onclick="switchInputTab('file')">📁 File</button>
         <button class="input-tab" id="tabYoutube" onclick="switchInputTab('youtube')">▶ YouTube</button>
+        <button class="input-tab" id="tabTranscript" onclick="switchInputTab('transcript')">Transcript</button>
       </div>
     </div>
 
@@ -911,11 +923,23 @@
                placeholder="https://youtube.com/watch?v=..."
                oninput="onYoutubeInput(this.value)" />
       </div>
+      <div class="setting-row" style="margin:10px 0 0;">
+        <span class="setting-label">Mode</span>
+        <select id="youtubeMode" class="setting-select">
+          <option value="deep" selected>Deep analysis</option>
+          <option value="transcript">Fast transcript</option>
+        </select>
+      </div>
       <div class="yt-meta" id="ytMeta" style="display:none;">
         <div class="yt-meta-title" id="ytTitle">—</div>
         <div class="yt-meta-sub" id="ytSub">—</div>
       </div>
-      <div class="yt-hint">Paste any YouTube URL • Deep analysis runs automatically</div>
+      <div class="yt-hint">Paste any YouTube URL</div>
+    </div>
+
+    <div id="transcriptInputPane" style="display:none; padding:16px 16px 0;">
+      <input type="file" id="transcriptFile" class="transcript-file" accept=".txt,.md,.srt,.vtt">
+      <textarea id="transcriptText" class="transcript-textarea" placeholder="Paste transcript text, SRT, or VTT here"></textarea>
     </div>
 
     <!-- File type badges -->
@@ -1238,8 +1262,10 @@
     inputMode = mode;
     document.getElementById('tabFile').classList.toggle('active', mode === 'file');
     document.getElementById('tabYoutube').classList.toggle('active', mode === 'youtube');
+    document.getElementById('tabTranscript').classList.toggle('active', mode === 'transcript');
     document.getElementById('fileInputPane').style.display    = mode === 'file'    ? 'block' : 'none';
     document.getElementById('youtubeInputPane').style.display = mode === 'youtube' ? 'block' : 'none';
+    document.getElementById('transcriptInputPane').style.display = mode === 'transcript' ? 'block' : 'none';
 
     document.querySelectorAll('.filetypes').forEach(el => el.style.display = mode === 'file' ? '' : 'none');
     var avLabel = document.querySelector('.av-label');
@@ -1253,6 +1279,12 @@
       document.getElementById('outputLanguageWrap').style.display = 'flex';
       btn.innerHTML = '<span>&#9654;</span> Analyse YouTube Video';
       btn.disabled = !document.getElementById('youtubeUrl').value.trim();
+    } else if (mode === 'transcript') {
+      document.getElementById('deepAnalysisToggle').style.display = 'none';
+      document.getElementById('outputLanguageWrap').style.display = 'none';
+      document.getElementById('backendSelectWrap').style.display = 'none';
+      btn.innerHTML = '<span>&#9889;</span> Format Transcript';
+      btn.disabled = !transcriptReady();
     } else {
       document.getElementById('deepAnalysisToggle').style.display = 'none';
       document.getElementById('outputLanguageWrap').style.display = 'none';
@@ -1273,6 +1305,17 @@
     if (isUrl) btn.innerHTML = '<span>&#9654;</span> Analyse YouTube Video';
   }
 
+  function transcriptReady() {
+    var file = document.getElementById('transcriptFile').files[0];
+    var text = document.getElementById('transcriptText').value.trim();
+    return !!file || !!text;
+  }
+  function onTranscriptInput() {
+    if (inputMode === 'transcript') {
+      document.getElementById('convertBtn').disabled = !transcriptReady();
+    }
+  }
+
   /* ── Drag & Drop ── */
   var dropzone = document.getElementById('dropzone');
   dropzone.addEventListener('dragover', function(e) { e.preventDefault(); dropzone.classList.add('drag-over'); });
@@ -1284,6 +1327,8 @@
   document.getElementById('fileInput').addEventListener('change', function(e) {
     if (e.target.files[0]) setFiles(Array.from(e.target.files));
   });
+  document.getElementById('transcriptFile').addEventListener('change', onTranscriptInput);
+  document.getElementById('transcriptText').addEventListener('input', onTranscriptInput);
   document.getElementById('fileClear').addEventListener('click', clearFile);
 
   /* ── File selection ── */
@@ -1389,6 +1434,8 @@
 
     if (inputMode === 'youtube') {
       await doYoutubeAnalysis();
+    } else if (inputMode === 'transcript') {
+      await doTranscriptConvert();
     } else {
       if (!currentFile) { btn.disabled = false; return; }
       var ext = currentFile.name.split('.').pop().toLowerCase();
@@ -1491,15 +1538,40 @@
     await streamJob(jobId, currentFile.name);
   }
 
+  async function doTranscriptConvert() {
+    showProgress('Formatting transcript...');
+    addLogLine('Converting transcript to Markdown...');
+    var formData = new FormData();
+    var file = document.getElementById('transcriptFile').files[0];
+    var text = document.getElementById('transcriptText').value.trim();
+    if (file) formData.append('file', file);
+    else formData.append('text', text);
+    var jobId = null;
+    try {
+      setProgress(10, 'Submitting transcript...');
+      var res = await fetch('/api/transcript', { method: 'POST', body: formData });
+      var data = await res.json();
+      if (!data.success) { hideProgress(); showError(data.error || 'Failed to format transcript.'); return; }
+      jobId = data.job_id;
+    } catch(e) {
+      hideProgress(); showError('Could not reach the backend. Is app.py running?'); return;
+    }
+    await streamJob(jobId, file ? file.name : 'transcript.md', '/api/convert/stream/');
+  }
+
   /* ── YouTube analysis ── */
   async function doYoutubeAnalysis() {
     var url = document.getElementById('youtubeUrl').value.trim();
     if (!url) return;
     showProgress('Submitting YouTube URL...');
-    addLogLine('Starting YouTube download + deep analysis pipeline...');
+    var mode = document.getElementById('youtubeMode').value;
+    addLogLine(mode === 'transcript'
+      ? 'Starting YouTube transcript-only pipeline...'
+      : 'Starting YouTube download + deep analysis pipeline...');
     var jobId = null;
     var opts = collectVideoOptions();
     opts.url = url;
+    opts.youtube_mode = mode;
     try {
       setProgress(3, 'Connecting...');
       var res  = await fetch('/api/youtube', {

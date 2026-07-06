@@ -1333,12 +1333,14 @@ def _start_youtube_resume(job_id: str):
         meta = dict(job.get("meta", {}))
         url = meta.get("url", "")
         options = meta.get("options", {})
+        mode = meta.get("mode", "")
         if not url:
             return False
         job["running"] = True
         job["needs_resume"] = False
     _save_persistent_job(job_id)
-    threading.Thread(target=_run_youtube_job, args=(job_id, url, options), daemon=True).start()
+    target = _run_youtube_transcript_job if mode == "transcript" else _run_youtube_job
+    threading.Thread(target=target, args=(job_id, url, options), daemon=True).start()
     return True
 
 
@@ -1605,6 +1607,151 @@ def _fetch_youtube_caption_segments(url: str, start_sec=None, end_sec=None):
         return (segments or None), "captions"
     except Exception:
         return None, ""
+
+
+def _markdown_stats(markdown: str, **extra) -> dict:
+    stats = {
+        "words":   len((markdown or "").split()),
+        "lines":   (markdown or "").count("\n"),
+        "chars":   len(markdown or ""),
+        "size_kb": round(len((markdown or "").encode()) / 1024, 1),
+    }
+    stats.update(extra)
+    return stats
+
+
+def _segments_to_markdown(title: str, segments, language: str = "", source: str = "") -> str:
+    lines = [f"# {title or 'Transcript'}\n"]
+    if language:
+        lines.append(f"**Language:** {language}  ")
+    if source:
+        lines.append(f"**Source:** {source}  ")
+    lines.append("\n---\n")
+    for seg in segments or []:
+        start = getattr(seg, "start", 0)
+        end = getattr(seg, "end", 0)
+        text = (getattr(seg, "text", "") or "").strip()
+        if text:
+            lines.append(f"[{start:.1f}s -> {end:.1f}s] {text}")
+    return "\n".join(lines).strip() + "\n"
+
+
+def _normalize_ts(ts: str) -> str:
+    return ts.strip().replace(",", ".")
+
+
+def transcript_text_to_markdown(raw: str, title: str = "Transcript") -> str:
+    raw = (raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not raw:
+        return ""
+    blocks = re.split(r"\n\s*\n", raw)
+    out = [f"# {title or 'Transcript'}", "", "---", ""]
+    timestamp_re = re.compile(r"(.+?)\s+-->\s+(.+)")
+    found_timestamps = False
+    plain_lines = []
+    for block in blocks:
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        lines = [ln for ln in lines if not ln.isdigit() and not ln.upper().startswith("WEBVTT")]
+        if not lines:
+            continue
+        ts_idx = next((i for i, ln in enumerate(lines) if timestamp_re.search(ln)), None)
+        if ts_idx is not None:
+            m = timestamp_re.search(lines[ts_idx])
+            text = " ".join(lines[ts_idx + 1:]).strip()
+            if text:
+                found_timestamps = True
+                start = _normalize_ts(m.group(1).split()[0])
+                end = _normalize_ts(m.group(2).split()[0])
+                out.append(f"[{start} -> {end}] {text}")
+        else:
+            plain_lines.extend(lines)
+    if found_timestamps:
+        return "\n".join(out).strip() + "\n"
+    return f"# {title or 'Transcript'}\n\n{raw}\n"
+
+
+def _run_transcript_job(job_id: str, raw_text: str, title: str = "Transcript"):
+    try:
+        _emit_job(job_id, {"type": "progress", "msg": "Formatting transcript into Markdown...", "pct": 30})
+        markdown = transcript_text_to_markdown(raw_text, title=title)
+        if not markdown:
+            _finish_job(job_id, False, error="Transcript is empty.")
+            return
+        _emit_job(job_id, {"type": "progress", "msg": "Done!", "pct": 100})
+        _finish_job(job_id, True, markdown=markdown, stats=_markdown_stats(markdown))
+    except Exception as e:
+        _finish_job(job_id, False, error=str(e))
+
+
+def _run_youtube_transcript_job(job_id: str, url: str, options: dict = None):
+    def progress(msg, pct=None):
+        _emit_job(job_id, {"type": "progress", "msg": msg, "pct": pct or 0})
+
+    with _jobs_lock:
+        job = _jobs.get(job_id, {})
+        job_dir = job.get("job_dir", "")
+        meta = dict(job.get("meta", {}))
+        if job:
+            job["running"] = True
+            job["needs_resume"] = False
+    _save_persistent_job(job_id)
+
+    durable = bool(job_dir)
+    tmp_dir = str(Path(job_dir) / "download") if durable else tempfile.mkdtemp(prefix="yt_transcript_")
+    Path(tmp_dir).mkdir(parents=True, exist_ok=True)
+    success_done = False
+
+    try:
+        options = options or meta.get("options") or {}
+        title = meta.get("raw_title") or "YouTube Transcript"
+        progress("Fetching YouTube captions...", 5)
+        segments, language = _fetch_youtube_caption_segments(url, options.get("start_sec"), options.get("end_sec"))
+        if segments:
+            markdown = _segments_to_markdown(title, segments, language=language or "captions", source="YouTube captions")
+            _finish_job(job_id, True, markdown=markdown, stats=_markdown_stats(markdown, language=language or "captions"))
+            success_done = True
+            return
+
+        progress("No usable captions found; downloading audio for Whisper...", 15)
+        out_tmpl = os.path.join(tmp_dir, "%(title)s.%(ext)s")
+        dl = subprocess.run(
+            [sys.executable, "-m", "yt_dlp",
+             "--format", "bestaudio/best",
+             "--no-playlist", "--output", out_tmpl, url],
+            capture_output=True, text=True, timeout=PROCESS_TIMEOUT
+        )
+        if dl.returncode != 0:
+            err = (dl.stderr.strip().splitlines() or ["yt-dlp failed."])[-1]
+            _finish_job(job_id, False, error=f"Transcript download failed: {err}")
+            return
+        files = sorted(Path(tmp_dir).iterdir(), key=os.path.getsize, reverse=True)
+        if not files:
+            _finish_job(job_id, False, error="Transcript download produced no audio file.")
+            return
+        audio_path = str(files[0])
+        title = Path(audio_path).stem or title
+        progress("Converting audio to transcript Markdown with Whisper...", 35)
+        ok, markdown = transcribe_audio_file(
+            audio_path,
+            translate_to_english=bool(options.get("translate_to_english")),
+        )
+        if ok:
+            _finish_job(job_id, True, markdown=markdown, stats=_markdown_stats(markdown))
+            success_done = True
+        else:
+            _finish_job(job_id, False, error=markdown)
+    except Exception as e:
+        _finish_job(job_id, False, error=str(e))
+    finally:
+        with _jobs_lock:
+            if job_id in _jobs:
+                _jobs[job_id]["running"] = False
+        _save_persistent_job(job_id)
+        if durable and success_done:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            _update_job_meta(job_id, download_deleted=True, stage="done")
+        elif not durable:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 # ── Background: audio transcription ──────────────────────────────────────────
@@ -2231,6 +2378,25 @@ def convert_stream(job_id: str):
     return _stream_job(job_id)
 
 
+@app.route("/api/transcript", methods=["POST"])
+def transcript_upload():
+    raw_text = ""
+    title = (request.form.get("title") or "Transcript").strip() or "Transcript"
+    if "file" in request.files and request.files["file"].filename:
+        file = request.files["file"]
+        title = Path(file.filename).stem or title
+        raw_text = file.read().decode("utf-8", errors="replace")
+    else:
+        data = request.get_json(silent=True) or {}
+        raw_text = data.get("text") or request.form.get("text") or ""
+        title = (data.get("title") or title).strip() or "Transcript"
+    if not raw_text.strip():
+        return jsonify({"success": False, "error": "No transcript text provided."}), 400
+    job_id = _make_job("transcript")
+    threading.Thread(target=_run_transcript_job, args=(job_id, raw_text, title), daemon=True).start()
+    return jsonify({"success": True, "job_id": job_id, "async": True})
+
+
 @app.route("/api/job/<job_id>")
 def job_status(job_id: str):
     job = _job_snapshot(job_id)
@@ -2283,8 +2449,16 @@ def youtube_analyze():
         return jsonify({"success": False, "error": "yt-dlp not installed.\nRun: pip install yt-dlp"}), 500
 
     options = _video_options(data)
-    job_id = _make_job("yt", persistent=True, meta={"url": url, "options": options, "stage": "queued"})
-    threading.Thread(target=_run_youtube_job, args=(job_id, url, options), daemon=True).start()
+    mode = (data.get("youtube_mode") or data.get("analysis_mode") or "deep").strip().lower()
+    mode = "transcript" if mode in {"transcript", "fast", "fast_transcript"} else "deep"
+    job_id = _make_job("yt", persistent=True, meta={
+        "url": url,
+        "options": options,
+        "mode": mode,
+        "stage": "queued",
+    })
+    target = _run_youtube_transcript_job if mode == "transcript" else _run_youtube_job
+    threading.Thread(target=target, args=(job_id, url, options), daemon=True).start()
     return jsonify({"success": True, "job_id": job_id})
 
 
