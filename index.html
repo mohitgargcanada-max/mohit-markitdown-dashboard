@@ -899,6 +899,7 @@
         <button class="input-tab active" id="tabFile" onclick="switchInputTab('file')">📁 File</button>
         <button class="input-tab" id="tabYoutube" onclick="switchInputTab('youtube')">▶ YouTube</button>
         <button class="input-tab" id="tabTranscript" onclick="switchInputTab('transcript')">Transcript</button>
+        <button class="input-tab" id="tabBatch" onclick="switchInputTab('batch')">📂 Batch Folder</button>
       </div>
     </div>
 
@@ -940,6 +941,55 @@
     <div id="transcriptInputPane" style="display:none; padding:16px 16px 0;">
       <input type="file" id="transcriptFile" class="transcript-file" accept=".txt,.md,.srt,.vtt">
       <textarea id="transcriptText" class="transcript-textarea" placeholder="Paste transcript text, SRT, or VTT here"></textarea>
+    </div>
+
+    <!-- Batch Folder pane (2026-07-24) — local power-user feature, takes a
+         real filesystem folder path (not an upload) and converts every
+         supported file under it recursively, mirroring the source
+         structure into the output folder. Self-contained: its own
+         Scan/Start buttons and its own results log, not routed through
+         the shared single-file convertBtn/showOutput flow since a batch
+         result is a multi-file summary, not one markdown blob. -->
+    <div id="batchInputPane" style="display:none; padding:16px 16px 0;">
+      <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:6px;">
+        <span class="setting-label">Source folder (full path)</span>
+        <input type="text" id="batchFolder" class="yt-url-input"
+               placeholder="C:\Users\you\wiki\Sources" oninput="onBatchInput()" />
+      </div>
+      <div class="setting-row" style="flex-direction:column; align-items:stretch; gap:6px; margin-top:10px;">
+        <span class="setting-label">Output folder (optional — default: &lt;source&gt;_markdown)</span>
+        <input type="text" id="batchOutput" class="yt-url-input" placeholder="Leave blank for default" />
+      </div>
+      <div class="setting-row" style="margin-top:10px;">
+        <span class="setting-label">PDF engine</span>
+        <select id="batchPdfBackend" class="setting-select">
+          <option value="auto" selected>Auto (fast CPU + Vision on image-only pages)</option>
+          <option value="model-book">Model Book (chart-page detection, no Java) — best for chart-heavy PDFs</option>
+          <option value="3tier-local-consensus">Local Consensus (thorough, needs Java for OpenDataLoader)</option>
+          <option value="3tier-opendataloader">OpenDataLoader (needs Java)</option>
+          <option value="markitdown">MarkItDown only</option>
+          <option value="vision">Vision (Claude, per-page — real API cost)</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Deep video analysis (frames + OCR + Vision, slower + real API cost)</span>
+        <label class="switch"><input type="checkbox" id="batchDeepVideo"><span class="slider"></span></label>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Translate non-English audio/video to English</span>
+        <label class="switch"><input type="checkbox" id="batchTranslate"><span class="slider"></span></label>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Force re-convert (ignore existing output)</span>
+        <label class="switch"><input type="checkbox" id="batchForce"><span class="slider"></span></label>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <button id="batchScanBtn" class="convert-btn" style="flex:1;" onclick="scanBatchFolder()">Scan Folder</button>
+        <button id="batchStartBtn" class="convert-btn" style="flex:1;" onclick="startBatchFolder()" disabled>Start Batch</button>
+      </div>
+      <div id="batchScanResult" style="margin-top:10px; font-size:12px; color:var(--text-faint);"></div>
+      <div id="batchLog" class="progress-log show" style="margin-top:10px; max-height:320px; overflow-y:auto;"></div>
+      <div id="batchSummary" style="margin-top:10px; font-size:13px;"></div>
     </div>
 
     <!-- File type badges -->
@@ -1008,6 +1058,7 @@
       <span class="backend-label" id="backendSelectLabel">PDF Engine</span>
       <select class="backend-select" id="backendSelect">
         <option value="auto">⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)</option>
+        <option value="model-book">📈 Model Book Charts — local geometry + selective Gemini/Claude</option>
         <option value="3tier-local-consensus">🧩 Local Consensus — PyMuPDF + OpenDataLoader + MinerU + Gemini + Claude</option>
         <option value="3tier-opendataloader">🔬 Benchmark — OpenDataLoader + Gemini + Claude</option>
         <option value="3tier-mineru">🧠 MinerU + Gemini + Claude Vision</option>
@@ -1264,16 +1315,24 @@
     document.getElementById('tabFile').classList.toggle('active', mode === 'file');
     document.getElementById('tabYoutube').classList.toggle('active', mode === 'youtube');
     document.getElementById('tabTranscript').classList.toggle('active', mode === 'transcript');
+    document.getElementById('tabBatch').classList.toggle('active', mode === 'batch');
     document.getElementById('fileInputPane').style.display    = mode === 'file'    ? 'block' : 'none';
     document.getElementById('youtubeInputPane').style.display = mode === 'youtube' ? 'block' : 'none';
     document.getElementById('transcriptInputPane').style.display = mode === 'transcript' ? 'block' : 'none';
+    document.getElementById('batchInputPane').style.display = mode === 'batch' ? 'block' : 'none';
 
     document.querySelectorAll('.filetypes').forEach(el => el.style.display = mode === 'file' ? '' : 'none');
     var avLabel = document.querySelector('.av-label');
     if (avLabel) avLabel.style.display = mode === 'file' ? '' : 'none';
 
     var btn = document.getElementById('convertBtn');
-    if (mode === 'youtube') {
+    // Batch Folder has its own Scan/Start buttons, not the shared
+    // single-file convertBtn — hide it entirely in this mode.
+    btn.style.display = mode === 'batch' ? 'none' : '';
+    if (mode === 'batch') {
+      document.getElementById('deepAnalysisToggle').style.display = 'none';
+      document.getElementById('outputLanguageWrap').style.display = 'none';
+    } else if (mode === 'youtube') {
       document.getElementById('deepAnalysisToggle').style.display = 'block';
       document.getElementById('deepAnalysisCheck').checked = true;
       document.getElementById('deepSettings').style.display = 'block';
@@ -1425,6 +1484,98 @@
     log.innerHTML = ''; log.classList.remove('show');
   }
 
+  /* ── Batch Folder (2026-07-24) ──────────────────────────────────────── */
+  function onBatchInput() {
+    document.getElementById('batchScanResult').textContent = '';
+    document.getElementById('batchStartBtn').disabled = true;
+  }
+
+  function batchLogLine(msg) {
+    var log = document.getElementById('batchLog');
+    var line = document.createElement('div');
+    line.className = 'log-line';
+    line.textContent = msg;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function scanBatchFolder() {
+    var folder = document.getElementById('batchFolder').value.trim();
+    var resultEl = document.getElementById('batchScanResult');
+    var startBtn = document.getElementById('batchStartBtn');
+    if (!folder) { resultEl.textContent = 'Enter a folder path first.'; return; }
+    resultEl.textContent = 'Scanning...';
+    startBtn.disabled = true;
+    try {
+      var res = await fetch('/api/batch-folder/scan', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({folder: folder})
+      });
+      var data = await res.json();
+      if (!data.success) { resultEl.textContent = 'Error: ' + data.error; return; }
+      var parts = Object.keys(data.by_kind).sort().map(function(k) {
+        return k + '=' + data.by_kind[k];
+      });
+      resultEl.textContent = 'Found ' + data.total + ' real files: ' + parts.join(', ');
+      startBtn.disabled = data.total === 0;
+    } catch (e) {
+      resultEl.textContent = 'Scan failed: ' + e.message;
+    }
+  }
+
+  async function startBatchFolder() {
+    var folder = document.getElementById('batchFolder').value.trim();
+    var output = document.getElementById('batchOutput').value.trim();
+    var pdfBackend = document.getElementById('batchPdfBackend').value;
+    var deepVideo = document.getElementById('batchDeepVideo').checked;
+    var translate = document.getElementById('batchTranslate').checked;
+    var force = document.getElementById('batchForce').checked;
+    if (!folder) return;
+
+    var scanBtn = document.getElementById('batchScanBtn');
+    var startBtn = document.getElementById('batchStartBtn');
+    scanBtn.disabled = true; startBtn.disabled = true;
+    document.getElementById('batchLog').innerHTML = '';
+    document.getElementById('batchSummary').textContent = '';
+
+    var res = await fetch('/api/batch-folder/start', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        folder: folder, output: output, pdf_backend: pdfBackend,
+        deep_video: deepVideo, translate_to_english: translate, force: force
+      })
+    });
+    var data = await res.json();
+    if (!data.success) {
+      batchLogLine('Error: ' + data.error);
+      scanBtn.disabled = false; startBtn.disabled = false;
+      return;
+    }
+    batchLogLine('Started. Output: ' + data.output_dir);
+
+    var sse = new EventSource('/api/batch-folder/stream/' + data.job_id);
+    sse.onmessage = function(e) {
+      var msg = JSON.parse(e.data);
+      if (msg.type === 'progress') {
+        batchLogLine(msg.msg);
+      } else if (msg.type === 'done') {
+        var stats = msg.stats || {};
+        document.getElementById('batchSummary').textContent =
+          'Done — total=' + stats.total + ' converted=' + stats.converted +
+          ' skipped=' + stats.skipped + ' failed=' + stats.failed;
+        sse.close();
+        scanBtn.disabled = false; startBtn.disabled = false;
+      } else if (msg.type === 'error') {
+        batchLogLine('FATAL: ' + msg.error);
+        sse.close();
+        scanBtn.disabled = false; startBtn.disabled = false;
+      }
+    };
+    sse.onerror = function() {
+      batchLogLine('(connection issue — job continues running server-side; refresh to check /api/job/' + data.job_id + ')');
+    };
+  }
+
   /* ── Convert button ── */
   document.getElementById('convertBtn').addEventListener('click', async function() {
     var btn = document.getElementById('convertBtn');
@@ -1457,6 +1608,7 @@
     label.textContent = isPdf ? 'PDF Engine' : 'Document Engine';
     var options = isPdf ? [
       ['auto', '⚡ Auto 3-Tier — PyMuPDF4LLM + Gemini + Claude (default)'],
+      ['model-book', '📈 Model Book Charts — local geometry + selective Gemini/Claude'],
       ['3tier-local-consensus', '🧩 Local Consensus — PyMuPDF + OpenDataLoader + MinerU + Gemini + Claude'],
       ['3tier-opendataloader', '🔬 Benchmark — OpenDataLoader + Gemini + Claude'],
       ['3tier-mineru', '🧠 MinerU + Gemini + Claude Vision'],
@@ -1484,6 +1636,7 @@
     }
     var labels = {
       'auto': 'Auto 3-Tier',
+      'model-book': 'Model Book Charts',
       '3tier-local-consensus': 'Local Consensus 3-Tier',
       '3tier-opendataloader': 'OpenDataLoader 3-Tier',
       '3tier-mineru': 'MinerU 3-Tier',
@@ -1852,12 +2005,17 @@
       var raw = String(url || '').trim();
       var lower = raw.toLowerCase();
       if (/^(https?:|mailto:)/.test(lower) || /^[#\/.]/.test(raw)) return raw;
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) return raw;
       return '';
     }
     return text
       .replace(/`([^`]+)`/g, function(_,c) { return '<code>' + c + '</code>'; })
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, function(_, alt, url) {
+        var src = safeUrl(url);
+        return src ? '<img src="' + escAttr(src) + '" alt="' + escAttr(alt) + '" loading="lazy">' : alt;
+      })
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(_, label, url) {
         var href = safeUrl(url);
         return href ? '<a href="' + escAttr(href) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;

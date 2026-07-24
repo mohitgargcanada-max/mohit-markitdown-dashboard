@@ -367,7 +367,12 @@ def _get_pdf_page_count(filepath: str) -> int:
         return 0
 
 
-def _render_pdf_page_to_image(filepath: str, page_num: int) -> str:
+def _render_pdf_page_to_image(
+    filepath: str,
+    page_num: int,
+    zoom: float = 1.5,
+    jpg_quality: int = 75,
+) -> str:
     """Render a single PDF page to base64 JPEG using PyMuPDF.
     Quality=75 reduces image token cost by ~35% vs default 95 with no visible quality loss.
     """
@@ -375,9 +380,8 @@ def _render_pdf_page_to_image(filepath: str, page_num: int) -> str:
     import fitz
     doc  = fitz.open(filepath)
     page = doc[page_num]
-    # Scale 1.5x (not 2x) — sufficient clarity, smaller payload
-    pix     = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5))
-    img_b64 = base64.b64encode(pix.tobytes("jpeg", jpg_quality=75)).decode()
+    pix     = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    img_b64 = base64.b64encode(pix.tobytes("jpeg", jpg_quality=jpg_quality)).decode()
     doc.close()
     return img_b64
 
@@ -435,29 +439,41 @@ def _needs_claude_review(gemini_output: str, page_type: str = "unknown") -> bool
     return False
 
 
-def _call_gemini_vision(img_b64: str, page_num: int, gemini_key: str) -> str:
+def _call_gemini_vision(
+    img_b64: str,
+    page_num: int,
+    gemini_key: str,
+    prompt: str = "",
+    max_tokens: int = 1024,
+) -> str:
     """Call Gemini Flash — cheap primary extraction."""
     import urllib.request as urlreq
     import json as _json
 
-    # Optimized prompt: imperative, no hedging, XML-chunked
-    # ~45 tokens vs original ~97 tokens (54% reduction)
-    prompt = (
-        f"<task>Extract page {page_num + 1} content as Markdown.</task>"
-        "<rules>Text: exact. Tables: Markdown table. "
-        "Price charts: ticker+timeframe+range+key levels+pattern+volume. "
-        "Diagrams: labels+arrows+concepts. Output content only.</rules>"
-    )
+    if not prompt:
+        # Optimized prompt: imperative, no hedging, XML-chunked
+        # ~45 tokens vs original ~97 tokens (54% reduction)
+        prompt = (
+            f"<task>Extract page {page_num + 1} content as Markdown.</task>"
+            "<rules>Text: exact. Tables: Markdown table. "
+            "Price charts: ticker+timeframe+range+key levels+pattern+volume. "
+            "Diagrams: labels+arrows+concepts. Output content only.</rules>"
+        )
 
     payload = {
         "contents": [{"parts": [
             {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}},
             {"text": prompt}
         ]}],
-        "generationConfig": {"maxOutputTokens": 1024, "temperature": 0.1}
+        "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.1}
     }
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
+    # 2026-07-24: gemini-2.0-flash was deprecated by Google ("no longer
+    # available" 404, confirmed live). gemini-flash-lite-latest is a real
+    # alias that tracks Google's current lite model rather than a pinned
+    # version number, so it won't go stale the same way again. Verified
+    # with a real image call before switching, not assumed.
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key={gemini_key}"
     req = urlreq.Request(
         url,
         data=_json.dumps(payload).encode(),
@@ -478,7 +494,10 @@ def _call_claude_vision(
     img_b64: str,
     page_num: int,
     claude_key: str,
-    gemini_draft: str = ""
+    gemini_draft: str = "",
+    prompt: str = "",
+    model: str = "",
+    max_tokens: int = 0,
 ) -> str:
     """
     Claude vision — quality reviewer.
@@ -488,7 +507,10 @@ def _call_claude_vision(
     import urllib.request as urlreq
     import json as _json
 
-    if gemini_draft:
+    if prompt:
+        model = model or "claude-haiku-4-5"
+        max_tokens = max_tokens or 1200
+    elif gemini_draft:
         # Correction task — Haiku is sufficient and 10x cheaper
         # Truncate draft to 300 tokens max to avoid bloating input
         draft_truncated = gemini_draft[:1200] + ("..." if len(gemini_draft) > 1200 else "")
@@ -498,8 +520,8 @@ def _call_claude_vision(
             "<fix>Add: ticker+timeframe+price range+key levels+pattern+volume for charts. "
             "All labels+arrows for diagrams. Fix errors. Output corrected Markdown only.</fix>"
         )
-        model      = "claude-haiku-4-5"
-        max_tokens = 800   # correction, not full generation
+        model      = model or "claude-haiku-4-5"
+        max_tokens = max_tokens or 800   # correction, not full generation
     else:
         # Cold extraction — Sonnet for quality
         prompt = (
@@ -508,8 +530,8 @@ def _call_claude_vision(
             "Charts: ticker+timeframe+range+levels+pattern+volume. "
             "Diagrams: all labels+structure. Output content only.</rules>"
         )
-        model      = "claude-sonnet-4-6"
-        max_tokens = 1024
+        model      = model or "claude-sonnet-4-6"
+        max_tokens = max_tokens or 1024
 
     payload = {
         "model": model,
@@ -794,6 +816,7 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
     3tier-opendataloader   → OpenDataLoader → Gemini → Claude (benchmark)
     3tier-mineru           → MinerU local pipeline → Gemini → Claude
     3tier-local-consensus  → PyMuPDF + OpenDataLoader + MinerU → Gemini → Claude
+    model-book             → local chart geometry + selective Gemini/Claude
     markitdown             → markitdown only (text PDFs)
     marker                 → Marker OCR only
     vision                 → Claude Vision per-page only
@@ -844,6 +867,11 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
         )
     if backend == "3tier-local-consensus":
         return convert_pdf_local_consensus(
+            filepath, api_key=api_key, gemini_key=_gemini_api_key,
+            progress_cb=progress_cb
+        )
+    if backend == "model-book":
+        return convert_pdf_model_book(
             filepath, api_key=api_key, gemini_key=_gemini_api_key,
             progress_cb=progress_cb
         )
@@ -1098,6 +1126,269 @@ def convert_pdf_local_consensus(
         f"; local sources: {summary_bits or 'none'}; cloud vision pages: {cloud_pages}."
     )
     return True, "\n\n---\n\n".join(final_sections) + summary
+
+
+def _model_book_output_root(filepath: str) -> Path:
+    path = Path(filepath).resolve()
+    for parent in path.parents:
+        if parent.parent == JOBS_FOLDER:
+            return parent
+    return path.parent
+
+
+def _model_book_image_ref(root: Path, img_path: Path) -> str:
+    rel = img_path.relative_to(root).as_posix()
+    if root.parent == JOBS_FOLDER:
+        return f"/api/job-asset/{root.name}/{rel}"
+    return rel
+
+
+def _md_cell(value) -> str:
+    return str(value or "").replace("|", "\\|").replace("\n", " ").strip()
+
+
+def _rect_tuple(rect) -> tuple[float, float, float, float]:
+    return tuple(round(float(v), 1) for v in rect)
+
+
+def _page_text_lines(page, limit: int = 80) -> list[dict]:
+    lines = {}
+    for x0, y0, x1, y1, word, block, line, word_no in page.get_text("words"):
+        key = (block, line)
+        lines.setdefault(key, []).append((x0, y0, x1, y1, word_no, word))
+
+    out = []
+    for vals in lines.values():
+        vals = sorted(vals, key=lambda item: item[4])
+        text = " ".join(v[5] for v in vals).strip()
+        if not text:
+            continue
+        out.append({
+            "bbox": (
+                round(min(v[0] for v in vals), 1),
+                round(min(v[1] for v in vals), 1),
+                round(max(v[2] for v in vals), 1),
+                round(max(v[3] for v in vals), 1),
+            ),
+            "text": text,
+        })
+    return sorted(out, key=lambda item: (item["bbox"][1], item["bbox"][0]))[:limit]
+
+
+def _page_image_summary(page) -> tuple[list[dict], float]:
+    page_area = max(float(page.rect.width * page.rect.height), 1.0)
+    infos = []
+    for info in page.get_image_info(xrefs=True):
+        bbox = tuple(float(v) for v in info.get("bbox", (0, 0, 0, 0)))
+        area = max((bbox[2] - bbox[0]) * (bbox[3] - bbox[1]), 0)
+        infos.append({
+            "bbox": _rect_tuple(bbox),
+            "width": info.get("width", 0),
+            "height": info.get("height", 0),
+            "area_ratio": round(area / page_area, 3),
+        })
+    infos.sort(key=lambda item: item["area_ratio"], reverse=True)
+    return infos, (infos[0]["area_ratio"] if infos else 0.0)
+
+
+def _is_model_book_chart_page(text: str, image_ratio: float, drawing_count: int, page_rect) -> bool:
+    upper = (text or "").upper()
+    terms = [
+        "PIVOT", "BASE", "BREAKOUT", "BREAKS", "REVERSAL", "RECLAIM",
+        "VOLUME", "WICK", "CLOSE", "RANGE", "GAP", "TIGHT", "EMA", "SMA",
+    ]
+    term_hits = sum(1 for term in terms if term in upper)
+    has_timeframe = bool(re.search(r"\b(1D|1W|DAILY|WEEKLY)\b", upper))
+    wide_chart = page_rect.width > page_rect.height and page_rect.width >= 1000
+    sparse_text = len((text or "").split()) <= 260
+    return (
+        image_ratio >= 0.35
+        and (drawing_count >= 4 or term_hits >= 1 or has_timeframe or sparse_text)
+    ) or (wide_chart and image_ratio >= 0.25 and term_hits >= 2)
+
+
+def _model_book_page_zoom(page_rect) -> float:
+    return 1.0 if max(page_rect.width, page_rect.height) >= 1600 else 2.0
+
+
+def _save_model_book_page_image(doc, page_idx: int, asset_dir: Path) -> Path:
+    import fitz
+
+    page = doc[page_idx]
+    zoom = _model_book_page_zoom(page.rect)
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    out = asset_dir / f"page_{page_idx + 1:04d}.jpg"
+    pix.save(str(out), jpg_quality=88)
+    return out
+
+
+def _model_book_prompt(page_num: int, local_text: str, gemini_draft: str = "") -> str:
+    draft = f"<draft>{gemini_draft[:1800]}</draft>" if gemini_draft else ""
+    local = (local_text or "")[:1800]
+    return (
+        f"<task>Extract annotated trading model-book chart page {page_num + 1}.</task>"
+        f"<local_ocr>{local}</local_ocr>{draft}"
+        "<rules>Use visible evidence only. Preserve exact annotation text. "
+        "State unknown when close/wick/zone, exact date, or exact price cannot be proven. "
+        "Output compact Markdown with: Chart identity; timeframe daily/weekly/intraday; "
+        "annotation map with each label and arrow/line target; base boundaries; "
+        "pivot type close/wick/zone/unknown; contraction sequence; close location; "
+        "volume relationship; uncertainty notes.</rules>"
+    )
+
+
+def _needs_model_book_review(text: str) -> bool:
+    if not text or len(text.split()) < 90:
+        return True
+    lower = text.lower()
+    vague = ["unable to", "not visible", "appears to be", "chart showing", "image of"]
+    if sum(1 for item in vague if item in lower) >= 2:
+        return True
+    required = ["timeframe", "annotation", "volume"]
+    return any(item not in lower for item in required)
+
+
+def _model_book_vision_page(
+    filepath: str,
+    page_idx: int,
+    local_text: str,
+    api_key: str,
+    gemini_key: str,
+    page_rect,
+) -> tuple[str, str]:
+    zoom = _model_book_page_zoom(page_rect)
+    img_b64 = _render_pdf_page_to_image(filepath, page_idx, zoom=zoom, jpg_quality=88)
+    gemini_out = ""
+    if gemini_key:
+        gemini_out = _call_gemini_vision(
+            img_b64,
+            page_idx,
+            gemini_key,
+            prompt=_model_book_prompt(page_idx, local_text),
+            max_tokens=1800,
+        )
+        if gemini_out and (not api_key or not _needs_model_book_review(gemini_out)):
+            return gemini_out, "gemini"
+
+    if api_key:
+        prompt = _model_book_prompt(page_idx, local_text, gemini_out)
+        claude_out = _call_claude_vision(
+            img_b64,
+            page_idx,
+            api_key,
+            gemini_draft=gemini_out,
+            prompt=prompt,
+            model="claude-haiku-4-5",
+            max_tokens=1800,
+        )
+        if claude_out:
+            return claude_out, "gemini+claude" if gemini_out else "claude"
+    return gemini_out, "gemini" if gemini_out else ""
+
+
+def convert_pdf_model_book(
+    filepath: str,
+    api_key: str = "",
+    gemini_key: str = "",
+    progress_cb=None,
+) -> tuple[bool, str]:
+    """Model-book mode: local chart geometry first, API only for chart-like pages."""
+    def p(msg):
+        if progress_cb:
+            progress_cb(msg)
+
+    try:
+        import fitz  # noqa
+    except ImportError:
+        return False, "PyMuPDF not installed. Run: .\\.venv\\Scripts\\python.exe -m pip install pymupdf"
+
+    p("Model Book: local PDF geometry scan...")
+    doc = fitz.open(filepath)
+    page_count = doc.page_count
+    root = _model_book_output_root(filepath)
+    asset_dir = root / "model_book_assets"
+    asset_dir.mkdir(parents=True, exist_ok=True)
+
+    p("Model Book: local text extraction...")
+    ok, content = convert_with_pymupdf4llm(filepath)
+    if not ok:
+        ok, content = _convert_with_markitdown(filepath)
+    sections = _split_pdf_by_page(filepath, content if ok else "", max(page_count, 1))
+
+    header = (
+        "# Model Book Chart Extraction\n\n"
+        "> Local-first pipeline: PyMuPDF text, image boxes, drawing counts, "
+        "and page assets on every chart-like page; Gemini/Claude only for chart-like pages when keys are set."
+    )
+    pages = [header]
+    chart_pages = vision_pages = local_only_charts = 0
+
+    for idx, page in enumerate(doc):
+        if idx and idx % 25 == 0:
+            p(f"Model Book: processed {idx}/{page_count} pages...")
+
+        local_text = page.get_text("text").strip()
+        section_text = (sections[idx] if idx < len(sections) else "").strip()
+        lines = _page_text_lines(page)
+        images, image_ratio = _page_image_summary(page)
+        drawing_count = len(page.get_drawings())
+        is_chart = _is_model_book_chart_page(local_text, image_ratio, drawing_count, page.rect)
+
+        page_md = [f"## Page {idx + 1}", ""]
+        page_md.append(f"**Page type:** {'model-book chart' if is_chart else 'text/document'}")
+        page_md.append(f"**Page size:** `{_rect_tuple(page.rect)}`")
+        page_md.append(f"**Images:** `{len(images)}`; **largest image area:** `{image_ratio}`; **drawings:** `{drawing_count}`")
+
+        if images:
+            page_md.append(f"**Largest image bbox:** `{images[0]['bbox']}`; **source pixels:** `{images[0]['width']}x{images[0]['height']}`")
+
+        if is_chart:
+            chart_pages += 1
+            img_path = _save_model_book_page_image(doc, idx, asset_dir)
+            img_ref = _model_book_image_ref(root, img_path)
+            page_md.extend([
+                "",
+                f"![Page {idx + 1}]({img_ref})",
+                f"**Image asset:** `{img_path}`",
+            ])
+
+        if lines:
+            page_md.extend(["", "### Local OCR Lines With BBox", "", "| bbox | text |", "|---|---|"])
+            for item in lines:
+                page_md.append(f"| `{item['bbox']}` | {_md_cell(item['text'])} |")
+
+        if is_chart and (api_key or gemini_key):
+            try:
+                p(f"Model Book: vision page {idx + 1}/{page_count}...")
+                desc, source = _model_book_vision_page(
+                    filepath, idx, local_text or section_text, api_key, gemini_key, page.rect
+                )
+                if desc:
+                    vision_pages += 1
+                    page_md.extend(["", f"### Vision Chart Analysis ({source})", "", desc.strip()])
+                else:
+                    local_only_charts += 1
+                    page_md.extend(["", "> Vision returned no chart analysis; local evidence only."])
+            except Exception as e:
+                local_only_charts += 1
+                page_md.extend(["", f"> Vision failed for this chart page: `{e}`"])
+        elif is_chart:
+            local_only_charts += 1
+            page_md.extend(["", "> No vision key set; close/wick/zone and exact arrow-target judgments remain local-evidence only."])
+        elif section_text:
+            page_md.extend(["", "### Local Text", "", section_text])
+
+        pages.append("\n".join(page_md).strip())
+
+    doc.close()
+    summary = (
+        "\n\n---\n\n"
+        f"> **Model Book summary:** pages={page_count}; chart_like={chart_pages}; "
+        f"vision_pages={vision_pages}; local_only_charts={local_only_charts}; "
+        f"assets=`{asset_dir}`."
+    )
+    p("Model Book: complete.")
+    return True, "\n\n---\n\n".join(pages) + summary
 
 
 # ── 3-tier pipeline with selectable Tier 1 ───────────────────────────────────
@@ -1991,6 +2282,7 @@ def _backend_label(backend: str, filename: str = "") -> str:
     ext = Path(filename).suffix.lower()
     pdf_labels = {
         "auto": "Auto 3-Tier",
+        "model-book": "Model Book Charts",
         "3tier-local-consensus": "Local Consensus 3-Tier",
         "3tier-opendataloader": "OpenDataLoader 3-Tier",
         "3tier-mineru": "MinerU 3-Tier",
@@ -2523,6 +2815,17 @@ def job_status(job_id: str):
     return jsonify({"success": True, **job})
 
 
+@app.route("/api/job-asset/<job_id>/<path:filename>")
+def job_asset(job_id: str, filename: str):
+    if not filename.replace("\\", "/").startswith("model_book_assets/"):
+        return jsonify({"success": False, "error": "Invalid asset path"}), 400
+    root = _job_dir(job_id).resolve()
+    target = (root / filename).resolve()
+    if target != root and root not in target.parents:
+        return jsonify({"success": False, "error": "Invalid asset path"}), 400
+    return send_from_directory(root, filename)
+
+
 @app.route("/api/analyze-video", methods=["POST"])
 def analyze_video_route():
     if "file" not in request.files:
@@ -2548,6 +2851,85 @@ def analyze_video_route():
 
 @app.route("/api/analyze-video/stream/<job_id>")
 def stream_analysis(job_id: str):
+    return _stream_job(job_id)
+
+
+# ── Batch Folder (2026-07-24) ───────────────────────────────────────────────
+# Real, local-power-user feature: accepts a raw filesystem folder path
+# directly, not an upload — consistent with this app's existing threat
+# model (local-only, 127.0.0.1, README's own "Local Security Notes"),
+# but worth noting explicitly since every other route requires an
+# upload. Reuses batch_convert.py's shared core, not a separate
+# implementation from cli_batch_convert.py.
+
+@app.route("/api/batch-folder/scan", methods=["POST"])
+def batch_folder_scan():
+    data = request.get_json(silent=True) or {}
+    folder = (data.get("folder") or "").strip()
+    if not folder:
+        return jsonify({"success": False, "error": "No folder provided."}), 400
+    root = Path(folder)
+    if not root.is_dir():
+        return jsonify({"success": False, "error": f"'{folder}' is not a real directory."}), 400
+    from batch_convert import scan_folder, classify
+    files = scan_folder(root)
+    by_kind: dict[str, int] = {}
+    for f in files:
+        k = classify(f)
+        by_kind[k] = by_kind.get(k, 0) + 1
+    return jsonify({"success": True, "total": len(files), "by_kind": by_kind})
+
+
+def _run_batch_folder_job(job_id, folder, output_dir, deep_video,
+                           translate_to_english, force, pdf_backend):
+    from batch_convert import run_batch
+
+    def on_progress(i, n, result):
+        _emit_job(job_id, {
+            "type": "progress",
+            "msg": f"[{i}/{n}] {result.status}: {Path(result.source).name} ({result.detail})",
+            "pct": int(i / max(n, 1) * 100),
+        })
+
+    try:
+        summary = run_batch(
+            Path(folder), Path(output_dir), deep_video, translate_to_english,
+            force, pdf_backend, on_progress,
+        )
+        _finish_job(job_id, True, markdown=json.dumps(summary.to_dict(), indent=2),
+                    stats=summary.to_dict())
+    except Exception as e:
+        _finish_job(job_id, False, error=str(e))
+
+
+@app.route("/api/batch-folder/start", methods=["POST"])
+def batch_folder_start():
+    data = request.get_json(silent=True) or {}
+    folder = (data.get("folder") or "").strip()
+    output = (data.get("output") or "").strip()
+    if not folder:
+        return jsonify({"success": False, "error": "No folder provided."}), 400
+    root = Path(folder)
+    if not root.is_dir():
+        return jsonify({"success": False, "error": f"'{folder}' is not a real directory."}), 400
+
+    output_dir = output or str(root.parent / f"{root.name}_markdown")
+    deep_video = bool(data.get("deep_video"))
+    translate_to_english = bool(data.get("translate_to_english"))
+    force = bool(data.get("force"))
+    pdf_backend = data.get("pdf_backend") or "auto"
+
+    job_id = _make_job("batch_folder")
+    threading.Thread(
+        target=_run_batch_folder_job,
+        args=(job_id, str(root), output_dir, deep_video, translate_to_english, force, pdf_backend),
+        daemon=True,
+    ).start()
+    return jsonify({"success": True, "job_id": job_id, "output_dir": output_dir})
+
+
+@app.route("/api/batch-folder/stream/<job_id>")
+def batch_folder_stream(job_id: str):
     return _stream_job(job_id)
 
 
