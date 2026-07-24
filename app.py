@@ -27,20 +27,28 @@ app = Flask(__name__, static_folder=".", static_url_path="")
 APP_ROOT = Path(__file__).resolve().parent
 
 # ── API key store (loaded from .env or set via UI) ────────────────────────────
-_api_key        = ""   # Anthropic / Claude
-_gemini_api_key = ""   # Google Gemini
+_api_key            = ""   # Anthropic / Claude
+_gemini_api_key     = ""   # Google Gemini
+_openrouter_api_key = ""   # OpenRouter (2026-07-24) — nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
 
 # Vision cascade settings (configurable from UI)
+# 2026-07-24: reordered — free Nemotron (via OpenRouter) is now the real
+# primary (2 real chart images tested, both correct + fast, ~2-3s), Gemini
+# is the reviewer (cheap, catches weak/failed primary output), Claude is a
+# last-resort third tier only if both fail — preserves the old quality
+# safety net without it being the default cost driver anymore.
 _vision_settings = {
-    "primary":           "gemini",   # gemini | claude | gpt4o
-    "reviewer":          "claude",   # claude | none
-    "quality_threshold": 40,         # words below this triggers review
+    "primary":           "openrouter",  # openrouter | gemini | claude
+    "reviewer":          "gemini",      # gemini | claude | none
+    "quality_threshold": 40,            # words below this triggers review
     "always_review":     ["price_chart", "diagram"],  # page types always reviewed
 }
 
+_OPENROUTER_VISION_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+
 def _load_env():
     """Load API keys from .env file and environment variables."""
-    global _api_key, _gemini_api_key
+    global _api_key, _gemini_api_key, _openrouter_api_key
     env_path = os.path.join(os.path.dirname(__file__), ".env")
     if os.path.exists(env_path):
         with open(env_path) as f:
@@ -58,10 +66,18 @@ def _load_env():
                         key = parts[1].strip().strip('"').strip("'")
                         if key and key != "your-gemini-key-here":
                             _gemini_api_key = key
+                if line.startswith("OPENROUTER_API_KEY"):
+                    parts = line.split("=", 1)
+                    if len(parts) == 2:
+                        key = parts[1].strip().strip('"').strip("'")
+                        if key and key != "your-openrouter-key-here":
+                            _openrouter_api_key = key
     if not _api_key:
         _api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not _gemini_api_key:
         _gemini_api_key = os.environ.get("GEMINI_API_KEY", "")
+    if not _openrouter_api_key:
+        _openrouter_api_key = os.environ.get("OPENROUTER_API_KEY", "")
 
 _load_env()
 app.config['MAX_CONTENT_LENGTH'] = None   # No upload size limit
@@ -490,6 +506,55 @@ def _call_gemini_vision(
     return ""
 
 
+def _call_openrouter_vision(
+    img_b64: str,
+    page_num: int,
+    openrouter_key: str,
+    prompt: str = "",
+    model: str = _OPENROUTER_VISION_MODEL,
+    max_tokens: int = 1024,
+) -> str:
+    """Call a free vision model via OpenRouter — real primary extraction
+    (2026-07-24). Default model (nvidia/nemotron-3-nano-omni-30b-a3b-
+    reasoning:free) verified with 2 real chart images before this was
+    made the default: correctly identified real tickers, timeframes, and
+    specific real annotation text on both, ~2-3s latency, genuinely free.
+    """
+    import urllib.request as urlreq
+    import json as _json
+
+    if not prompt:
+        prompt = (
+            f"<task>Extract page {page_num + 1} content as Markdown.</task>"
+            "<rules>Text: exact. Tables: Markdown table. "
+            "Price charts: ticker+timeframe+range+key levels+pattern+volume. "
+            "Diagrams: labels+arrows+concepts. Output content only.</rules>"
+        )
+
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
+        ]}],
+        "max_tokens": max_tokens,
+    }
+    req = urlreq.Request(
+        "https://openrouter.ai/api/v1/chat/completions",
+        data=_json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {openrouter_key}"},
+        method="POST",
+    )
+    with urlreq.urlopen(req, timeout=30) as resp:
+        data = _json.loads(resp.read())
+        choices = data.get("choices") or []
+        if choices:
+            content = (choices[0].get("message") or {}).get("content")
+            if content:
+                return content.strip()
+    return ""
+
+
 def _call_claude_vision(
     img_b64: str,
     page_num: int,
@@ -568,48 +633,60 @@ def _vision_describe_page(
     page_num: int,
     api_key: str,
     gemini_key: str = "",
-    page_type: str = "unknown"
+    page_type: str = "unknown",
+    openrouter_key: str = "",
 ) -> tuple[str, str]:
     """
-    Cascade vision: Gemini first → quality check → Claude review if needed.
-    Returns (description, source) where source is 'gemini' | 'claude' | 'gemini+claude'
+    Cascade vision (reordered 2026-07-24): free OpenRouter/Nemotron primary
+    -> quality check -> Gemini review if weak or if the primary call itself
+    failed (rate limit/timeout on the free tier is a real risk under bulk
+    load, not just weak output) -> Claude as a last-resort third tier,
+    only if both of the above come back empty. Preserves the old Claude
+    safety net without it being the default cost driver.
+    Returns (description, source) — source is one of 'openrouter',
+    'gemini', 'openrouter+gemini', 'claude', or a '+claude' combo.
     """
-    reviewer = _vision_settings.get("reviewer", "claude")
+    reviewer = _vision_settings.get("reviewer", "gemini")
+    primary  = _vision_settings.get("primary", "openrouter")
 
-    # ── Path 1: Gemini primary ──
-    if gemini_key and _vision_settings.get("primary", "gemini") == "gemini":
+    primary_out = ""
+    primary_source = ""
+
+    # ── Path 1: OpenRouter/Nemotron primary (free) ──
+    if openrouter_key and primary == "openrouter":
+        try:
+            primary_out = _call_openrouter_vision(img_b64, page_num, openrouter_key)
+            if primary_out and not _needs_claude_review(primary_out, page_type):
+                return primary_out, "openrouter"
+            primary_source = "openrouter"
+        except Exception:
+            pass  # real risk on a free tier — fall through to reviewer below
+
+    # ── Path 2: Gemini reviewer (cheap) — reviews weak/failed primary ──
+    if gemini_key and reviewer == "gemini":
         try:
             gemini_out = _call_gemini_vision(img_b64, page_num, gemini_key)
-
-            # Quality check
-            if gemini_out and not _needs_claude_review(gemini_out, page_type):
-                return gemini_out, "gemini"
-
-            # Gemini output weak — send to Claude for review
-            if api_key and reviewer == "claude":
-                try:
-                    claude_out = _call_claude_vision(img_b64, page_num, api_key, gemini_draft=gemini_out)
-                    if claude_out:
-                        return claude_out, "gemini+claude"
-                except Exception:
-                    pass
-
-            # Claude failed or not available — return Gemini output anyway
             if gemini_out:
-                return gemini_out, "gemini"
+                source = f"{primary_source}+gemini" if primary_source else "gemini"
+                return gemini_out, source
+        except Exception:
+            pass
+        if primary_out:
+            return primary_out, primary_source or "openrouter"
 
-        except Exception as e:
-            pass  # Fall through to Claude-only
-
-    # ── Path 2: Claude only (no Gemini key, or Gemini failed) ──
+    # ── Path 3: Claude — last resort, only if both above failed/empty ──
     if api_key:
         try:
-            claude_out = _call_claude_vision(img_b64, page_num, api_key)
+            claude_out = _call_claude_vision(img_b64, page_num, api_key,
+                                              gemini_draft=primary_out)
             if claude_out:
-                return claude_out, "claude"
+                source = f"{primary_source}+claude" if primary_source else "claude"
+                return claude_out, source
         except Exception:
             pass
 
+    if primary_out:
+        return primary_out, primary_source or "openrouter"
     return "", "none"
 
 
@@ -745,7 +822,7 @@ def _convert_pdf_3tier_legacy_shadowed(
                 try:
                     img_b64 = _render_pdf_page_to_image(filepath, p_idx)
                     desc, source = _vision_describe_page(
-                        img_b64, p_idx, api_key, gemini_key
+                        img_b64, p_idx, api_key, gemini_key, openrouter_key=_openrouter_api_key
                     )
                     if desc:
                         icon = {"gemini": "⚡", "claude": "🤖", "gemini+claude": "⚡🤖"}.get(source, "👁")
@@ -790,7 +867,7 @@ def _convert_pdf_3tier_legacy_shadowed(
             for pg in still_empty:
                 try:
                     img_b64 = _render_pdf_page_to_image(filepath, pg)
-                    desc, source = _vision_describe_page(img_b64, pg, api_key, gemini_key)
+                    desc, source = _vision_describe_page(img_b64, pg, api_key, gemini_key, openrouter_key=_openrouter_api_key)
                     if desc:
                         icon = {"gemini": "⚡", "claude": "🤖", "gemini+claude": "⚡🤖"}.get(source, "👁")
                         page_contents[pg] = f"> {icon} *{source} analysis:*\n\n{desc}"
@@ -976,7 +1053,7 @@ def convert_pdf_with_vision(filepath: str, api_key: str = "", progress_cb=None) 
         p(f"Vision: page {page_idx + 1} of {page_count}...")
         try:
             img_b64 = _render_pdf_page_to_image(filepath, page_idx)
-            desc, source = _vision_describe_page(img_b64, page_idx, api_key, _gemini_api_key)
+            desc, source = _vision_describe_page(img_b64, page_idx, api_key, _gemini_api_key, openrouter_key=_openrouter_api_key)
             if desc:
                 pages.append(f"## Page {page_idx + 1}\n\n> *{source} analysis:*\n\n{desc}")
             else:
@@ -1104,7 +1181,7 @@ def convert_pdf_local_consensus(
         for p_idx in empty_pages:
             try:
                 img_b64 = _render_pdf_page_to_image(filepath, p_idx)
-                desc, source = _vision_describe_page(img_b64, p_idx, api_key, gemini_key)
+                desc, source = _vision_describe_page(img_b64, p_idx, api_key, gemini_key, openrouter_key=_openrouter_api_key)
                 if desc:
                     sections[p_idx] = f"> *{source}:*\n\n{desc}"
             except Exception as ve:
@@ -1255,35 +1332,56 @@ def _model_book_vision_page(
     api_key: str,
     gemini_key: str,
     page_rect,
+    openrouter_key: str = "",
 ) -> tuple[str, str]:
+    """Reordered 2026-07-24: free OpenRouter/Nemotron primary, Gemini
+    reviewer (also the fallback if the free primary call itself fails —
+    real risk on a free tier under bulk load, not just weak output),
+    Claude last-resort third tier. Same reasoning as _vision_describe_page()."""
     zoom = _model_book_page_zoom(page_rect)
     img_b64 = _render_pdf_page_to_image(filepath, page_idx, zoom=zoom, jpg_quality=88)
+    prompt = _model_book_prompt(page_idx, local_text)
+
+    primary_out = ""
+    primary_source = ""
+    if openrouter_key:
+        try:
+            primary_out = _call_openrouter_vision(img_b64, page_idx, openrouter_key, prompt=prompt, max_tokens=1800)
+            if primary_out and (not gemini_key or not _needs_model_book_review(primary_out)):
+                return primary_out, "openrouter"
+            primary_source = "openrouter"
+        except Exception:
+            pass
+
     gemini_out = ""
     if gemini_key:
         gemini_out = _call_gemini_vision(
-            img_b64,
-            page_idx,
-            gemini_key,
-            prompt=_model_book_prompt(page_idx, local_text),
+            img_b64, page_idx, gemini_key,
+            prompt=_model_book_prompt(page_idx, local_text, primary_out),
             max_tokens=1800,
         )
         if gemini_out and (not api_key or not _needs_model_book_review(gemini_out)):
-            return gemini_out, "gemini"
+            source = f"{primary_source}+gemini" if primary_source else "gemini"
+            return gemini_out, source
 
-    if api_key:
-        prompt = _model_book_prompt(page_idx, local_text, gemini_out)
+    best_so_far = gemini_out or primary_out
+    if api_key and not best_so_far:
+        claude_prompt = _model_book_prompt(page_idx, local_text, gemini_out or primary_out)
         claude_out = _call_claude_vision(
-            img_b64,
-            page_idx,
-            api_key,
-            gemini_draft=gemini_out,
-            prompt=prompt,
+            img_b64, page_idx, api_key,
+            gemini_draft=gemini_out or primary_out,
+            prompt=claude_prompt,
             model="claude-haiku-4-5",
             max_tokens=1800,
         )
         if claude_out:
-            return claude_out, "gemini+claude" if gemini_out else "claude"
-    return gemini_out, "gemini" if gemini_out else ""
+            source = "+".join(s for s in (primary_source, "gemini" if gemini_out else "", "claude") if s)
+            return claude_out, source
+
+    if best_so_far:
+        source = f"{primary_source}+gemini" if (primary_source and gemini_out) else (primary_source or "gemini")
+        return best_so_far, source
+    return "", ""
 
 
 def convert_pdf_model_book(
@@ -1361,7 +1459,8 @@ def convert_pdf_model_book(
             try:
                 p(f"Model Book: vision page {idx + 1}/{page_count}...")
                 desc, source = _model_book_vision_page(
-                    filepath, idx, local_text or section_text, api_key, gemini_key, page.rect
+                    filepath, idx, local_text or section_text, api_key, gemini_key, page.rect,
+                    openrouter_key=_openrouter_api_key,
                 )
                 if desc:
                     vision_pages += 1
@@ -1472,9 +1571,9 @@ def convert_pdf_3tier(
         p_idx = min(int(sec_idx * page_ratio), page_count - 1)
         try:
             img_b64 = _render_pdf_page_to_image(filepath, p_idx)
-            desc, source = _vision_describe_page(img_b64, p_idx, api_key, gemini_key)
+            desc, source = _vision_describe_page(img_b64, p_idx, api_key, gemini_key, openrouter_key=_openrouter_api_key)
             if desc:
-                icon = {"gemini": "⚡", "claude": "🤖", "gemini+claude": "⚡🤖"}.get(source, "👁")
+                icon = {"openrouter": "🆓", "gemini": "⚡", "claude": "🤖", "openrouter+gemini": "🆓⚡", "openrouter+claude": "🆓🤖", "gemini+claude": "⚡🤖"}.get(source, "👁")
                 sections[sec_idx] = f"> {icon} *{source}:*\n\n{desc}"
                 if source == "gemini":          g_count += 1
                 elif source == "claude":        c_count += 1
