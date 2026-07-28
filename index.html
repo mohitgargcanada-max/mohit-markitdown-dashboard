@@ -825,10 +825,30 @@
   <div class="settings-inner">
     <div class="settings-title">⚙ Settings</div>
 
+    <!-- OpenRouter Key -->
+    <div class="settings-section">
+      <div class="settings-label">🆓 OpenRouter API Key
+        <label style="float:right; font-weight:normal; font-size:12px; cursor:pointer;">
+          <input type="checkbox" id="openrouterEnabled" onchange="toggleProvider('openrouter', this.checked)" /> Enabled
+        </label>
+        <span class="settings-hint">Primary vision — free Nemotron model. Get a free key at openrouter.ai</span>
+      </div>
+      <div class="api-key-row">
+        <input type="password" id="openrouterKeyInput" class="api-key-input"
+               placeholder="sk-or-... (OpenRouter key)" />
+        <button class="api-key-btn" onclick="saveOpenRouterKey()">Save</button>
+        <button class="api-key-btn clear" onclick="clearOpenRouterKey()">Clear</button>
+      </div>
+      <div class="api-key-status" id="openrouterKeyStatus">checking...</div>
+    </div>
+
     <!-- Gemini Key -->
     <div class="settings-section">
       <div class="settings-label">⚡ Gemini API Key
-        <span class="settings-hint">Primary vision — cheap &amp; fast (~$0.00005/page). Get free key at aistudio.google.com</span>
+        <label style="float:right; font-weight:normal; font-size:12px; cursor:pointer;">
+          <input type="checkbox" id="geminiEnabled" onchange="toggleProvider('gemini', this.checked)" /> Enabled
+        </label>
+        <span class="settings-hint">Reviewer — checks weak/failed OpenRouter output (~$0.00005/page). Get free key at aistudio.google.com</span>
       </div>
       <div class="api-key-row">
         <input type="password" id="geminiKeyInput" class="api-key-input"
@@ -842,7 +862,10 @@
     <!-- Claude Key -->
     <div class="settings-section">
       <div class="settings-label">🤖 Claude API Key
-        <span class="settings-hint">Quality reviewer — used only when Gemini output is weak (~$0.004/page)</span>
+        <label style="float:right; font-weight:normal; font-size:12px; cursor:pointer;">
+          <input type="checkbox" id="claudeEnabled" onchange="toggleProvider('claude', this.checked)" /> Enabled
+        </label>
+        <span class="settings-hint">Last resort — only fires if OpenRouter and Gemini both fail (~$0.004/page)</span>
       </div>
       <div class="api-key-row">
         <input type="password" id="apiKeyInput" class="api-key-input"
@@ -863,7 +886,7 @@
                       color:var(--text); border-radius:6px; padding:4px 8px; font-size:12px;" />
       </div>
       <div class="settings-hint" style="margin-top:6px;">
-        Pages where Gemini extracts fewer than this many words get reviewed by Claude.
+        Pages where the primary (OpenRouter) extracts fewer than this many words get reviewed by Gemini.
       </div>
       <button class="api-key-btn" style="margin-top:10px;" onclick="saveVisionSettings()">Save Settings</button>
       <div class="api-key-status" id="visionSettingsStatus"></div>
@@ -871,17 +894,21 @@
 
     <!-- Cost estimate -->
     <div class="settings-section">
-      <div class="settings-label">Estimated cost per 40-page PDF</div>
+      <div class="settings-label">Estimated cost per 40-page PDF (all tiers enabled)</div>
       <div class="settings-features">
-        <div class="feat-row"><span class="feat-ok">⚡</span> Gemini Flash only: ~$0.002</div>
-        <div class="feat-row"><span class="feat-ok">⚡🤖</span> Gemini + Claude review (20%): ~$0.04</div>
-        <div class="feat-row"><span class="feat-dim">🤖</span> Claude only: ~$0.16</div>
+        <div class="feat-row"><span class="feat-ok">🆓</span> OpenRouter free tier only: $0.00</div>
+        <div class="feat-row"><span class="feat-ok">🆓⚡</span> OpenRouter + Gemini review: ~$0.002</div>
+        <div class="feat-row"><span class="feat-dim">🤖</span> + Claude last resort (rare): ~$0.02</div>
+      </div>
+      <div class="settings-hint" style="margin-top:6px;">
+        Toggling a tier off skips its cost entirely — it's simply removed from the cascade.
       </div>
     </div>
 
     <div class="settings-section">
       <div class="settings-label">Free API keys</div>
       <div class="settings-hint" style="margin-top:4px;">
+        OpenRouter: <a href="https://openrouter.ai" target="_blank" style="color:var(--amber);">openrouter.ai</a> — free Nemotron vision model<br>
         Gemini: <a href="https://aistudio.google.com" target="_blank" style="color:var(--amber);">aistudio.google.com</a> — generous free tier<br>
         Claude: <a href="https://console.anthropic.com" target="_blank" style="color:var(--amber);">console.anthropic.com</a>
       </div>
@@ -2033,36 +2060,91 @@
 
   function loadAllKeyStatus() {
     fetch('/api/settings').then(function(r) { return r.json(); }).then(function(d) {
-      // Claude key
-      var el = document.getElementById('apiKeyStatus');
-      if (d.has_api_key) {
-        el.textContent = 'Claude key set: ' + d.api_key_preview;
-        el.className = 'api-key-status ok';
-      } else {
-        el.textContent = 'No Claude key — Gemini-only mode (no quality review)';
-        el.className = 'api-key-status';
-      }
+      var enabled = (d.vision_settings && d.vision_settings.enabled) || {};
 
-      // Gemini key
+      // OpenRouter key (primary)
+      var oel = document.getElementById('openrouterKeyStatus');
+      if (d.has_openrouter_key) {
+        oel.textContent = 'OpenRouter key set: ' + d.openrouter_key_preview + (enabled.openrouter === false ? ' (disabled)' : ' — primary vision active');
+        oel.className = 'api-key-status ok';
+      } else {
+        oel.textContent = 'No OpenRouter key — Gemini will be used as primary instead';
+        oel.className = 'api-key-status';
+      }
+      document.getElementById('openrouterEnabled').checked = enabled.openrouter !== false;
+
+      // Gemini key (reviewer)
       var gel = document.getElementById('geminiKeyStatus');
       if (d.has_gemini_key) {
-        gel.textContent = 'Gemini key set: ' + d.gemini_key_preview + ' — primary vision active';
+        gel.textContent = 'Gemini key set: ' + d.gemini_key_preview + (enabled.gemini === false ? ' (disabled)' : ' — reviewer active');
         gel.className = 'api-key-status ok';
       } else {
-        gel.textContent = 'No Gemini key — Claude will be used as primary (more expensive)';
+        gel.textContent = 'No Gemini key — no review tier, falls straight to Claude if OpenRouter fails';
         gel.className = 'api-key-status';
       }
+      document.getElementById('geminiEnabled').checked = enabled.gemini !== false;
+
+      // Claude key (last resort)
+      var el = document.getElementById('apiKeyStatus');
+      if (d.has_api_key) {
+        el.textContent = 'Claude key set: ' + d.api_key_preview + (enabled.claude === false ? ' (disabled)' : ' — last-resort tier active');
+        el.className = 'api-key-status ok';
+      } else {
+        el.textContent = 'No Claude key — no last-resort tier if OpenRouter and Gemini both fail';
+        el.className = 'api-key-status';
+      }
+      document.getElementById('claudeEnabled').checked = enabled.claude !== false;
 
       // Vision settings
       if (d.vision_settings && d.vision_settings.quality_threshold) {
         document.getElementById('qualityThreshold').value = d.vision_settings.quality_threshold;
       }
 
-      // Gear colour: green if either key set
-      if (d.has_api_key || d.has_gemini_key) {
+      // Gear colour: green if any key set
+      if (d.has_api_key || d.has_gemini_key || d.has_openrouter_key) {
         document.getElementById('settingsBtn').style.color = 'var(--green)';
       }
     }).catch(function() {});
+  }
+
+  function toggleProvider(provider, checked) {
+    var enabled = {};
+    enabled[provider] = checked;
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({vision_settings: {enabled: enabled}})
+    }).then(function(r) { return r.json(); }).then(function() {
+      setTimeout(loadAllKeyStatus, 200);
+    }).catch(function() {});
+  }
+
+  function saveOpenRouterKey() {
+    var key = document.getElementById('openrouterKeyInput').value.trim();
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({openrouter_key: key})
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      var el = document.getElementById('openrouterKeyStatus');
+      if (d.success) {
+        el.textContent = key ? 'OpenRouter key saved!' : 'OpenRouter key cleared.';
+        el.className = 'api-key-status ok';
+        document.getElementById('openrouterKeyInput').value = '';
+        setTimeout(loadAllKeyStatus, 300);
+      } else {
+        el.textContent = 'Error: ' + (d.error || 'save failed');
+        el.className = 'api-key-status err';
+      }
+    }).catch(function() {
+      document.getElementById('openrouterKeyStatus').textContent = 'Save failed';
+      document.getElementById('openrouterKeyStatus').className = 'api-key-status err';
+    });
+  }
+
+  function clearOpenRouterKey() {
+    document.getElementById('openrouterKeyInput').value = '';
+    saveOpenRouterKey();
   }
 
   function saveApiKey() {
@@ -2149,7 +2231,7 @@
 
   // Check key status on load
   fetch('/api/settings').then(function(r) { return r.json(); }).then(function(d) {
-    if (d.has_api_key || d.has_gemini_key) {
+    if (d.has_api_key || d.has_gemini_key || d.has_openrouter_key) {
       document.getElementById('settingsBtn').style.color = 'var(--green)';
     }
   }).catch(function() {});
