@@ -237,12 +237,22 @@ def run_batch(
     force: bool = False,
     pdf_backend: str = "auto",
     on_progress: Callable[[int, int, BatchResult], None] | None = None,
+    only_kinds: set[str] | None = None,
 ) -> BatchSummary:
     """Real, synchronous batch run over every file under root. Calls
     on_progress(index, total, result) after each file, if given, so
     both the CLI and the GUI's SSE stream can report live progress
-    without duplicating the walk/convert loop."""
+    without duplicating the walk/convert loop.
+
+    only_kinds: restrict the run to specific classify() kinds
+    ("document", "audio", "video"). Real need (2026-07-28): a folder
+    with both PDFs and long videos — Whisper transcription runs
+    ~realtime on CPU and blocks every file queued behind it, since
+    run_batch is sequential. A documents-only pass lets a PDF batch
+    finish without an hours-long video silently sitting in the queue."""
     files = scan_folder(root)
+    if only_kinds is not None:
+        files = [f for f in files if classify(f) in only_kinds]
     summary = BatchSummary()
     for i, f in enumerate(files, 1):
         result = convert_one(f, root, output_dir, deep_video, translate_to_english, force, pdf_backend)

@@ -37,6 +37,16 @@ import sys
 import time
 from pathlib import Path
 
+# Real crash (2026-07-28): Windows' default console codepage (cp1252) can't
+# encode CJK punctuation that shows up in real filenames in this library
+# (e.g. full-width colon U+FF1A) — a single print() of such a filename
+# killed the whole batch mid-run, 290/677 files in. Force UTF-8 stdout/
+# stderr with lossy fallback instead of a hard crash on the rare character
+# that even UTF-8 can't represent to this stream.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from batch_convert import scan_folder, classify, run_batch, output_path_for
@@ -77,6 +87,12 @@ def main() -> None:
                               "Java for OpenDataLoader.")
     parser.add_argument("--json-report", default=None,
                          help="Write the full BatchSummary as JSON to this path")
+    parser.add_argument("--only", default=None, choices=["document", "audio", "video"],
+                         nargs="+",
+                         help="Restrict this run to specific file kinds (e.g. --only document). "
+                              "Real need: audio/video transcription runs ~realtime on CPU and "
+                              "blocks every file queued behind it in this sequential batch — a "
+                              "documents-only pass keeps a PDF run from stalling on a long video.")
     args = parser.parse_args()
 
     root = Path(args.source).resolve()
@@ -85,15 +101,18 @@ def main() -> None:
         sys.exit(1)
 
     output_dir = Path(args.output).resolve() if args.output else root.parent / f"{root.name}_markdown"
+    only_kinds = set(args.only) if args.only else None
 
     files = scan_folder(root)
+    if only_kinds is not None:
+        files = [f for f in files if classify(f) in only_kinds]
     by_kind: dict[str, int] = {}
     for f in files:
         by_kind[classify(f)] = by_kind.get(classify(f), 0) + 1
 
     print(f"Source: {root}")
     print(f"Output: {output_dir}")
-    print(f"Found {len(files)} real files: " +
+    print(f"Found {len(files)} real files" + (f" (--only {' '.join(sorted(only_kinds))})" if only_kinds else "") + ": " +
           ", ".join(f"{k}={v}" for k, v in sorted(by_kind.items())))
     print(f"PDF backend: {args.pdf_backend}  |  Deep video: {args.deep_video}  |  Force: {args.force}")
 
@@ -123,6 +142,7 @@ def main() -> None:
         force=args.force,
         pdf_backend=args.pdf_backend,
         on_progress=on_progress,
+        only_kinds=only_kinds,
     )
 
     print(f"\n=== DONE in {_fmt_eta(time.monotonic() - t0)} ===")
