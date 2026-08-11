@@ -1607,12 +1607,40 @@ def convert_pdf_3tier(
     return True, final + summary
 
 
+# Real bug found 2026-07-29: the CLI subprocess fallback below trusted any
+# non-empty stdout with returncode 0 as a successful conversion. For image
+# files markitdown's CLI path can't run OCR/vision on (no LLM client wired
+# into that invocation), it silently echoes the raw file bytes back on
+# stdout instead of erroring -- 19 real files (a full wiki/Sources/
+# "reference chart examples" folder, ~63MB) ended up as raw PNG binary
+# dumped into .md files with just a "# Title" header slapped on, undetected
+# until it broke Obsidian's indexer. Known binary magic bytes + a
+# non-printable-character ratio check catch this before it's ever trusted
+# as real text again, on both the primary and the subprocess path.
+_BINARY_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF", b"PK\x03\x04", b"BM")
+
+
+def _looks_like_binary_garbage(text: str) -> bool:
+    if not text:
+        return False
+    head = text[:64].encode("utf-8", errors="ignore")
+    if any(head.startswith(magic) for magic in _BINARY_MAGIC):
+        return True
+    sample = text[:4096]
+    if not sample:
+        return False
+    non_printable = sum(1 for ch in sample if ord(ch) < 32 and ch not in "\n\r\t")
+    return (non_printable / len(sample)) > 0.05
+
+
 def _convert_with_markitdown(filepath: str) -> tuple[bool, str]:
     try:
         md      = make_markitdown()
         result  = md.convert(filepath)
         content = result.text_content
         if content and content.strip():
+            if _looks_like_binary_garbage(content):
+                return False, "Conversion returned binary data, not real text (markitdown has no OCR/vision path for this file type without an LLM client)."
             return True, content
         return False, "Conversion produced no text output."
     except ImportError:
@@ -1625,6 +1653,8 @@ def _convert_with_markitdown(filepath: str) -> tuple[bool, str]:
             capture_output=True, text=True, timeout=PROCESS_TIMEOUT
         )
         if r.returncode == 0 and r.stdout.strip():
+            if _looks_like_binary_garbage(r.stdout):
+                return False, "Conversion returned binary data, not real text (markitdown has no OCR/vision path for this file type without an LLM client)."
             return True, r.stdout
         return False, r.stderr.strip() or "Conversion failed with no output."
     except Exception as e:

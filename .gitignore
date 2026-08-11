@@ -20,6 +20,12 @@ vidanalysis_*/
 yt_dl_*/
 *.wav
 *.tmp
+tmp/
+
+# Local agent tooling config (not part of the app)
+.claude/
+.codex/
+.agents/
 
 # OS
 .DS_Store

@@ -8,6 +8,45 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend r
 
 ---
 
+## Why this exists
+
+Most "convert to Markdown" tools fall into two camps: a cloud SaaS that uploads
+your files to someone else's server (fine for a public blog post, not fine for
+anything private — contracts, medical records, internal notes, a folder of
+screenshots with account numbers in them), or a bare CLI script that handles
+one file at a time and gives up the moment a PDF is a scanned image instead of
+real text.
+
+This project exists to be the CPU-first, local, no-size-limit middle ground:
+
+- **Nothing leaves your machine by default.** Document, audio, and video
+  conversion all run locally. The only optional network calls are the vision
+  providers (OpenRouter/Gemini/Claude) used strictly as a fallback for PDF
+  pages that are images with no text layer — and even that path is opt-in and
+  works with zero keys configured (you just get a text-only result for those
+  specific pages instead of a Vision description).
+- **A folder, not a file.** Batch conversion walks a whole directory tree
+  (GUI or headless CLI) and mirrors the structure in the output — this
+  session's own real use case was converting a multi-hundred-file archive of
+  PDFs and transcripts, which is exactly what motivated `batch_convert.py`
+  and `cli_batch_convert.py`.
+- **Hard PDFs get a real fallback chain, not a shrug.** Scanned pages, charts,
+  and diagrams that plain text extraction can't read are the actual reason
+  the multi-tier PDF pipeline and the Vision cascade below exist.
+
+## How this differs from a normal "convert to Markdown" tool
+
+| | Typical converter | MarkItDown Dashboard |
+|---|---|---|
+| Where files go | Uploaded to a cloud API | Stays on your machine (vision fallback is the only opt-in exception) |
+| PDF handling | One extraction pass; scanned/image pages come out empty or garbled | 3 local text extractors compared page-by-page, then a free-first vision cascade only for pages none of them could read |
+| Batch/folder support | Usually one file at a time | Recursive folder walk (GUI + headless CLI), idempotent re-runs, mirrors source structure |
+| Audio/video | Not handled, or a separate paid tool | Built in: Whisper transcription, scene-aware frame extraction, OCR, optional Vision descriptions, YouTube URLs |
+| Cost | Often a per-page/per-minute SaaS fee | Free by default (local CPU); Vision fallback defaults to a free model first, paid providers only kick in if that fails or needs a second opinion |
+| Resilience | Browser tab dies, upload restarts from zero | Jobs stream over SSE and persist to disk — refresh, restart Flask, or reboot mid-job and it resumes |
+
+---
+
 ## What it does
 
 | Input | Output | Engine |
@@ -27,10 +66,11 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend r
 - **All processing is local** — documents, audio, video all run on your CPU
 - **No size limits** — handles files of any size
 - **Async processing** — file, audio, and video jobs run in background threads with reconnectable progress streaming via SSE; the browser never times out
-- **Deep video analysis** — frame extraction, SSIM deduplication, parallel OCR, SRT-guided semantic frame selection, optional Claude Vision
+- **Deep video analysis** — frame extraction, SSIM deduplication, parallel OCR, SRT-guided semantic frame selection, optional Vision descriptions
 - **YouTube support** — paste any YouTube URL, get a full analysis report
-- **Claude Vision** — optional frame descriptions via Anthropic API (works without it too)
-- **Settings panel** — set/save API key from the UI, persisted to `.env`
+- **Batch folder conversion** — recursive, idempotent, GUI tab or headless CLI, mirrors source structure into an output folder
+- **Vision cascade** — free OpenRouter/Nemotron model tried first, Google Gemini as a cheap reviewer, Claude as a last-resort third tier; per-provider on/off toggles; works with zero keys configured (falls back to text-only)
+- **Settings panel** — set/save any of the three vision API keys from the UI, persisted to `.env`
 
 ---
 
@@ -46,8 +86,8 @@ python --version
 ### 2. Clone and install
 
 ```powershell
-git clone https://github.com/YOUR_USERNAME/markitdown-dashboard.git
-cd markitdown-dashboard
+git clone https://github.com/mohitgargcanada-max/mohit-markitdown-dashboard.git
+cd mohit-markitdown-dashboard
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
@@ -131,23 +171,37 @@ Or run `install_deps.bat` to install everything at once (except Tesseract binary
 
 ---
 
-## Claude Vision API key (optional)
+## Vision cascade API keys (all optional)
 
-Claude Vision adds semantic frame descriptions to video analysis reports. Without it, everything else still works.
+Vision descriptions add semantic understanding of scanned PDF pages, charts,
+diagrams, and video frames — for anything plain text extraction or OCR alone
+can't read. Without any keys configured, everything else still works; those
+specific pages/frames just get skipped or come back text-only.
 
-**To enable:**
+The cascade tries providers in this order, stopping as soon as one succeeds:
 
-1. Get a free API key at [console.anthropic.com](https://console.anthropic.com)
+1. **OpenRouter** (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) — free, tried first
+2. **Google Gemini** — cheap (~$0.00005/page), reviews weak or failed primary output
+3. **Anthropic Claude** — last resort, only if both above fail or need a second opinion
+
+Each provider can be individually enabled/disabled from the Settings panel —
+you don't have to use all three.
+
+**To enable any of them:**
+
+1. Get a key: [OpenRouter](https://openrouter.ai/keys) (free) · [Gemini](https://aistudio.google.com) (free tier) · [Claude](https://console.anthropic.com)
 2. Click the **⚙ gear icon** in the dashboard top-right
-3. Paste your key and click **Save** — it writes to `.env` and persists across restarts
+3. Paste the key(s) you want and click **Save** — writes to `.env`, persists across restarts, toggle each provider on/off independently
 
-Or add it manually to `.env`:
+Or add them manually to `.env` (copy `.env.example`):
 
 ```
+OPENROUTER_API_KEY=sk-or-your-key-here
+GEMINI_API_KEY=your-gemini-key-here
 ANTHROPIC_API_KEY=sk-ant-your-key-here
 ```
 
-The gear icon turns green when a key is detected.
+The gear icon turns green when at least one key is detected.
 
 ---
 
@@ -251,6 +305,34 @@ into English transcript Markdown.
 first, then falls back to audio-only Whisper if captions are unavailable.
 
 Requires: `yt-dlp`, `ffmpeg`, `faster-whisper`
+
+### Batch folder conversion
+
+Convert an entire folder tree at once — documents, audio, and video — output
+mirrors the source structure. Two ways to run it, same underlying engine
+(`batch_convert.py`), so results are identical either way:
+
+**GUI:** open the **Batch Folder** tab, pick a source folder and an output
+folder, click **Convert Folder**. Progress streams live per file.
+
+**CLI** (no browser tab needs to stay open — useful for a run that takes
+hours):
+
+```powershell
+.\.venv\Scripts\python.exe cli_batch_convert.py "C:\path\to\source" --output "C:\path\to\output"
+# Only convert specific file kinds (documents are the slow-video-safe subset):
+.\.venv\Scripts\python.exe cli_batch_convert.py "C:\path\to\source" --only document
+# Preview what would run without converting anything:
+.\.venv\Scripts\python.exe cli_batch_convert.py "C:\path\to\source" --dry-run
+```
+
+Idempotent — safe to re-run after an interruption (laptop sleep, crash).
+Files whose output is already newer than the source are skipped unless
+`--force` is passed. Other flags: `--deep-video` (full frame/OCR/Vision
+analysis instead of audio-only transcript), `--translate` (non-English
+audio/video to English), `--pdf-backend` (choose the PDF engine — `auto`,
+`model-book` for chart-heavy archives, `3tier-local-consensus`, etc.),
+`--json-report <path>` (write a full summary as JSON).
 
 ---
 
@@ -510,13 +592,17 @@ pip install --upgrade yt-dlp
 |---|---|---|
 | `flask` | Web server | Yes |
 | `markitdown[all]` | Document conversion | Yes |
+| `pymupdf4llm` | Primary PDF text extraction | Yes |
+| `pymupdf` | PDF page rendering (Vision tier) | Yes |
+| `opendataloader-pdf` | Benchmark/comparison PDF engine | Yes |
 | `faster-whisper` | Audio/video transcription | For audio/video |
 | `yt-dlp` | YouTube download | For YouTube |
 | `ffmpeg` (binary) | Audio extraction, frame extraction | For audio/video |
-| `pytesseract` | OCR text from frames | Optional |
+| `pytesseract` + Tesseract binary | OCR text from frames | Optional |
 | `pillow` | Image processing for SSIM | Optional |
 | `scikit-image` | High-quality SSIM dedup | Optional |
 | `torch` | GPU acceleration for Whisper | Optional |
+| `mineru[all]` | Optional local PDF parser | Optional |
 
 ---
 
@@ -528,8 +614,33 @@ MIT — do whatever you want with it.
 
 ## Acknowledgements
 
-- [microsoft/markitdown](https://github.com/microsoft/markitdown) — document conversion engine
-- [SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) — fast Whisper implementation
-- [yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) — YouTube downloader
+This project is built on top of, and would not exist without, the following
+open-source projects and APIs. Full credit to their authors/maintainers:
+
+**Core conversion**
+- [microsoft/markitdown](https://github.com/microsoft/markitdown) — primary document conversion engine (PDF/DOCX/PPTX/XLSX/HTML/etc. → Markdown)
+- [SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) — fast local Whisper reimplementation (CTranslate2), used for all audio/video transcription
+- [yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) — YouTube video/caption download
+
+**PDF backends**
+- [pymupdf/RAG](https://github.com/pymupdf/RAG) (`pymupdf4llm`) — primary fast local PDF text extraction
+- [PyMuPDF](https://github.com/pymupdf/PyMuPDF) — PDF page rendering for the Vision tier
+- [OpenDataLoader-PDF](https://github.com/opendataloader-project/opendataloader-pdf) — benchmark/comparison PDF extraction engine
+- [opendatalab/MinerU](https://github.com/opendatalab/MinerU) — optional local PDF parser; also the source of several orchestration/hardening design ideas adopted in this app (see [ARCHITECTURE.md](ARCHITECTURE.md))
+
+**OCR / image processing**
+- [tesseract-ocr/tesseract](https://github.com/tesseract-ocr/tesseract) via [madmaze/pytesseract](https://github.com/madmaze/pytesseract) — OCR text extraction from video frames and image files
+- [scikit-image](https://github.com/scikit-image/scikit-image) — SSIM-based near-duplicate frame detection
+- [Pillow](https://github.com/python-pillow/Pillow) — image handling
+
+**Vision APIs (all optional, cascade order below)**
+- [OpenRouter](https://openrouter.ai/) serving `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` — free vision primary
+- [Google Gemini](https://ai.google.dev/) — vision reviewer tier
+- [Anthropic Claude](https://www.anthropic.com/) — vision last-resort tier
+
+**Design inspiration**
 - [specstoryai/keyframe-blogger](https://github.com/specstoryai/keyframe-blogger) — SRT-guided frame extraction approach
 - [kryadov/video2docs](https://github.com/kryadov/video2docs) — video-to-document inspiration
+
+If you maintain one of the above and want attribution changed or removed,
+open an issue.
