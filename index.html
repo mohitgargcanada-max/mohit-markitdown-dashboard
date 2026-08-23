@@ -80,6 +80,32 @@
       color: var(--amber);
     }
 
+    .logo-byline {
+      font-size: 10px;
+      color: var(--text-faint);
+      letter-spacing: 0.02em;
+      margin-top: 1px;
+    }
+
+    .watermark {
+      position: fixed;
+      bottom: 10px;
+      right: 14px;
+      font-size: 11px;
+      font-family: var(--mono);
+      letter-spacing: 0.02em;
+      color: var(--text-faint);
+      opacity: 0.55;
+      pointer-events: none;
+      user-select: none;
+      z-index: 9999;
+    }
+
+    .watermark span {
+      color: var(--amber);
+      opacity: 0.85;
+    }
+
     .header-right {
       display: flex;
       align-items: center;
@@ -792,7 +818,10 @@
 <header>
   <div class="logo">
     <div class="logo-icon">M↓</div>
-    <div class="logo-text">Mark<span>ItDown</span> Dashboard</div>
+    <div>
+      <div class="logo-text">Mark<span>ItDown</span> Dashboard</div>
+      <div class="logo-byline">by Mohit Garg</div>
+    </div>
   </div>
   <div class="header-right">
     <div class="status-pill">
@@ -2240,6 +2269,8 @@
   checkStatus();
   resumeActiveJob();
 </script>
+
+<div class="watermark">Created by <span>Mohit Garg</span></div>
 
 </body>
 </html>
