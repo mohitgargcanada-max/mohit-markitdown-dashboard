@@ -16,7 +16,9 @@ sources into Markdown.
 The PDF router keeps separate options because different files perform better with
 different tools:
 
-- `auto` / `3tier-pymupdf`: PyMuPDF4LLM first, then image-page vision fallback.
+- `auto` / `3tier-pymupdf`: PyMuPDF4LLM first, then local Tesseract OCR on any
+  still-image-only pages, then Gemini/Claude vision fallback on whatever OCR
+  couldn't read (2026-08-22: added the Tesseract tier — see below).
 - `3tier-local-consensus`: PyMuPDF4LLM, OpenDataLoader, and MinerU local
   extraction are compared page by page; Gemini/Claude Vision is used only for
   pages still unresolved after local parsing.
@@ -29,7 +31,27 @@ different tools:
 - `marker`: direct Marker OCR path.
 - `vision`: direct per-page vision path.
 
-Non-PDF documents continue through MarkItDown.
+Non-PDF documents continue through MarkItDown. Image files (`.jpg/.png/...`)
+that MarkItDown can't extract text from (no LLM client wired into that call)
+now fall back to local Tesseract OCR before giving up (`_ocr_image_file()`).
+
+### Local OCR tier (Tesseract, 2026-08-22)
+
+`convert_pdf_3tier()` previously went straight from Tier 1 (CPU text
+extraction) to Tier 3 (paid Gemini/Claude vision) — with no API key set,
+image-only pages were left as blank placeholders, and standalone scanned
+images produced nothing at all. `check_ocr()` already detected that
+`pytesseract` + the Tesseract binary are installed, but nothing in the main
+conversion path actually called it (it was only wired into the separate
+video-frame-OCR pipeline in `video_analyzer.py`).
+
+Added a Tier 2 between them: `_ocr_pdf_page()` renders each still-empty page
+at 2x zoom and runs local Tesseract OCR (free, no API key, no network) before
+any page is handed to the paid vision cascade — cutting API spend on pages
+that are just clean scanned/printed text, and giving keyless users real
+extracted text instead of empty placeholders. Falls back cleanly (skips the
+tier, logs it) if Tesseract isn't installed. Same idea applied to standalone
+image uploads via `_ocr_image_file()`.
 
 ## MinerU-Inspired Hardening
 

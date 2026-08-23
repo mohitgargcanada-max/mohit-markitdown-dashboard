@@ -126,6 +126,7 @@ ALLOWED_EXTENSIONS = {
 }
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".wma", ".opus"}
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".wmv", ".m4v"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff"}
 
 
 # ── Dependency checks ─────────────────────────────────────────────────────────
@@ -167,6 +168,20 @@ def check_ocr():
         return {"available": True}
     except ImportError:
         return {"available": False}
+
+
+def _ocr_image_file(filepath: str) -> tuple[bool, str]:
+    """Free local OCR fallback (Tesseract via pytesseract) for image files
+    markitdown can't extract text from — no API key required."""
+    try:
+        import pytesseract
+        from PIL import Image
+        text = pytesseract.image_to_string(Image.open(filepath)).strip()
+        if not text:
+            return False, ""
+        return True, f"# {Path(filepath).stem}\n\n{text}\n"
+    except Exception:
+        return False, ""
 
 def check_marker():
     try:
@@ -413,6 +428,25 @@ def _render_pdf_page_to_image(
     img_b64 = base64.b64encode(pix.tobytes("jpeg", jpg_quality=jpg_quality)).decode()
     doc.close()
     return img_b64
+
+
+def _ocr_pdf_page(filepath: str, page_num: int, zoom: float = 2.0) -> tuple[bool, str]:
+    """Render a PDF page and run local Tesseract OCR — free, no API key,
+    used as a Tier-2 fallback before the paid Vision cascade."""
+    try:
+        import io
+        import fitz
+        import pytesseract
+        from PIL import Image
+        doc  = fitz.open(filepath)
+        page = doc[page_num]
+        pix  = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+        img  = Image.open(io.BytesIO(pix.tobytes("png")))
+        doc.close()
+        text = pytesseract.image_to_string(img, config="--psm 6").strip()
+        return bool(text), text
+    except Exception:
+        return False, ""
 
 
 def _classify_page_type(img_b64: str) -> str:
@@ -929,6 +963,13 @@ def convert_document(filepath: str, backend: str = "auto", api_key: str = "", pr
         p(f"MarkItDown extracted {len(content.split())} words." if ok else "MarkItDown conversion failed.")
         if ok or backend == "markitdown":
             return ok, content
+        if ext in IMAGE_EXTS and check_ocr()["available"]:
+            p("Trying local OCR (Tesseract)...")
+            ok_ocr, content_ocr = _ocr_image_file(filepath)
+            if ok_ocr:
+                p(f"Tesseract OCR found {len(content_ocr.split())} words.")
+                return True, content_ocr
+            p("Tesseract OCR found no text.")
         p("Trying text-only fallback...")
         ok2, content2 = _convert_with_text_only(filepath)
         p(f"Text-only fallback found {len(content2.split())} words." if ok2 else "Text-only fallback failed.")
@@ -1573,10 +1614,33 @@ def convert_pdf_3tier(
         p("  No gaps — complete.")
         return True, content1
 
+    # ── Tier 2: local OCR (Tesseract, free, no API key needed) ────────────────
+    ocr_count = 0
+    if check_ocr()["available"]:
+        p(f"Tier 2: Local OCR (Tesseract) on {len(empty_sections)} image pages...")
+        still_empty = []
+        for sec_idx in empty_sections:
+            page_ratio = max(page_count, 1) / max(len(sections), 1)
+            p_idx = min(int(sec_idx * page_ratio), page_count - 1)
+            ok_ocr, ocr_text = _ocr_pdf_page(filepath, p_idx)
+            if ok_ocr:
+                sections[sec_idx] = f"> 📄 *Tesseract OCR:*\n\n{ocr_text}"
+                ocr_count += 1
+            else:
+                still_empty.append(sec_idx)
+        p(f"  OCR filled {ocr_count}/{len(empty_sections)} gaps, {len(still_empty)} remain")
+        empty_sections = still_empty
+    else:
+        p("  Tier 2 skipped (Tesseract not installed)")
+
+    if not empty_sections:
+        p("  No gaps after OCR — complete.")
+        return True, "\n\n---\n\n".join(s for s in sections if s.strip())
+
     if not (api_key or gemini_key):
         p(f"  No Vision keys — {len(empty_sections)} image pages left as placeholders")
         p("  Add Gemini/Claude keys in ⚙ Settings to describe image pages")
-        return True, content1
+        return True, "\n\n---\n\n".join(s for s in sections if s.strip())
 
     # ── Tier 3: Vision cascade ────────────────────────────────────────────────
     p(f"Tier 3: Vision on {len(empty_sections)} image pages (⚡Gemini → 🤖Claude review)...")
@@ -1602,6 +1666,7 @@ def convert_pdf_3tier(
     final   = "\n\n---\n\n".join(s for s in sections if s.strip())
     summary = (
         f"\n\n---\n\n> **Pipeline:** {labels.get(tier1, tier1)} text + "
+        f"OCR ({ocr_count} 📄 Tesseract) + "
         f"Vision ({g_count}⚡ Gemini + {c_count}🤖 Claude + {gc_count}⚡🤖 Gemini+Claude)"
     )
     return True, final + summary
