@@ -229,24 +229,11 @@ def make_markitdown():
 
 
 # ── Audio transcription ───────────────────────────────────────────────────────
-def _load_whisper(WhisperModel):
-    """large-v3 on an NVIDIA GPU when one is usable, else base on the CPU."""
-    import ctranslate2
-    if ctranslate2.get_cuda_device_count():
-        import sysconfig
-        nvidia = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
-        for bin_dir in nvidia.glob("*/bin"):   # CUDA DLLs installed by pip
-            os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
-        return WhisperModel("large-v3", device="cuda", compute_type="float16")
-    return WhisperModel("base", device="cpu", compute_type="int8")
-
-
 def transcribe_audio_file(audio_path: str, translate_to_english: bool = False) -> tuple[bool, str]:
     task_label = "English Translation" if translate_to_english else "Transcript"
     try:
-        from faster_whisper import WhisperModel
-        model = _load_whisper(WhisperModel)
-        segments, info = model.transcribe(
+        import gpu_whisper
+        segments, info = gpu_whisper.transcribe(
             audio_path,
             beam_size=5,
             task="translate" if translate_to_english else "transcribe",

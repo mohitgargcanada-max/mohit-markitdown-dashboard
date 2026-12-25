@@ -5,7 +5,9 @@ markitdown[all]>=0.1.0
 # Audio / video transcription
 faster-whisper>=1.0.0
 av<17                    # faster-whisper 1.2 fails to open audio on newer av
-# NVIDIA GPU only: pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"
+# NVIDIA GPU transcription (CUDA DLLs; without a GPU the app falls back to the CPU)
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
 
 # YouTube download
 yt-dlp>=2024.1.0

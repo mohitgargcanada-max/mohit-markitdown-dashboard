@@ -16,6 +16,7 @@ Pipeline (concurrent):
   Then: parallel OCR + Vision on final frame set
 """
 
+import gpu_whisper
 import os
 import re
 import sys
@@ -120,8 +121,7 @@ def get_video_duration(video_path: str) -> float:
 def _detect_gpu() -> tuple[bool, str]:
     """Returns (has_gpu, device_string) for faster-whisper."""
     try:
-        import torch
-        if torch.cuda.is_available():
+        if gpu_whisper.has_gpu():
             return True, "cuda"
     except ImportError:
         pass
@@ -181,11 +181,10 @@ def transcribe_and_get_segments(
 
     # faster-whisper
     try:
-        from faster_whisper import WhisperModel
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
-        raw_segs, info = model.transcribe(
+        raw_segs, info = gpu_whisper.transcribe(
             audio_path,
             task="translate" if translate_to_english else "transcribe",
+            cpu_size=model_size,
             beam_size=3 if model_size == "tiny" else 5,
             vad_filter=True,           # skip silent sections — faster
             vad_parameters={"min_silence_duration_ms": 500}
