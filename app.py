@@ -681,6 +681,7 @@ def _vision_describe_page(
     gemini_key: str = "",
     page_type: str = "unknown",
     openrouter_key: str = "",
+    prompt: str = "",
 ) -> tuple[str, str]:
     """
     Cascade vision (reordered 2026-07-24): free OpenRouter/Nemotron primary
@@ -702,7 +703,7 @@ def _vision_describe_page(
     # ── Path 1: OpenRouter/Nemotron primary (free) ──
     if openrouter_key and primary == "openrouter" and enabled.get("openrouter", True):
         try:
-            primary_out = _call_openrouter_vision(img_b64, page_num, openrouter_key)
+            primary_out = _call_openrouter_vision(img_b64, page_num, openrouter_key, prompt=prompt)
             if primary_out and not _needs_claude_review(primary_out, page_type):
                 return primary_out, "openrouter"
             primary_source = "openrouter"
@@ -712,7 +713,7 @@ def _vision_describe_page(
     # ── Path 2: Gemini reviewer (cheap) — reviews weak/failed primary ──
     if gemini_key and reviewer == "gemini" and enabled.get("gemini", True):
         try:
-            gemini_out = _call_gemini_vision(img_b64, page_num, gemini_key)
+            gemini_out = _call_gemini_vision(img_b64, page_num, gemini_key, prompt=prompt)
             if gemini_out:
                 source = f"{primary_source}+gemini" if primary_source else "gemini"
                 return gemini_out, source
@@ -725,7 +726,7 @@ def _vision_describe_page(
     if api_key and enabled.get("claude", True):
         try:
             claude_out = _call_claude_vision(img_b64, page_num, api_key,
-                                              gemini_draft=primary_out)
+                                              gemini_draft=primary_out, prompt=prompt)
             if claude_out:
                 source = f"{primary_source}+claude" if primary_source else "claude"
                 return claude_out, source
@@ -2608,6 +2609,25 @@ def _run_document_batch_job(job_id: str, doc_paths: list[str], filenames: list[s
 
 
 # ── Background: deep video analysis ──────────────────────────────────────────
+def _video_vision_options(job_id: str, options: dict) -> dict:
+    """Frames go through the same free-first cascade as PDF pages, and are kept."""
+    def describe(image_path, prompt):
+        from video_analyzer import image_to_base64
+        text, source = _vision_describe_page(
+            image_to_base64(image_path), 0, _api_key, _gemini_api_key,
+            openrouter_key=_openrouter_api_key, prompt=prompt)
+        return f"{text} _(read by {source})_" if text else ""
+
+    out = dict(options or {})
+    out.setdefault("asset_dir", str(_job_dir(job_id) / "model_book_assets"))
+    out.setdefault("asset_ref", f"/api/job-asset/{job_id}/model_book_assets")
+    if _openrouter_api_key or _gemini_api_key or _api_key:
+        out["describe"] = describe
+        if out.get("vision_mode", "smart") == "smart":   # "smart" skips text-heavy frames, i.e. charts
+            out["vision_mode"] = "all"
+    return out
+
+
 def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options: dict = None):
     from video_analyzer import analyze_video
 
@@ -2617,7 +2637,7 @@ def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options:
     try:
         result = analyze_video(
             video_path, filename, progress_callback=progress,
-            api_key=_api_key, **(options or {})
+            api_key=_api_key, **_video_vision_options(job_id, options)
         )
         if result.success:
             stats = {
@@ -2722,7 +2742,7 @@ def _run_youtube_job(job_id: str, url: str, options: dict = None):
             api_key=_api_key,
             transcript_segments=transcript_segments,
             transcript_language=transcript_language,
-            **options
+            **_video_vision_options(job_id, options)
         )
         if result.success:
             stats = {

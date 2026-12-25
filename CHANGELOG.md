@@ -1,0 +1,14 @@
+# Changelog
+
+## v2.0 (GPU) - 2026-12-24
+
+- Whisper runs on an NVIDIA GPU (large-v3, batched) for both plain and deep video paths; CPU is only a fallback. One module decides: `gpu_whisper.py`. `av<17` pinned.
+- Deep video frames are read by the same cascade as PDF pages: free OpenRouter model first, Gemini to review weak or failed output, Claude last. Before, video frames went straight to Claude.
+- Deep video Markdown keeps the pictures: every kept frame is saved and embedded next to its timestamp. Batch runs put them in `<name>_frames/` beside the `.md`; the web app serves them from the job folder. Frames are kept with no API key too, without descriptions.
+- When a model key is set, every kept frame is read; the old "smart" mode skipped text-heavy frames, which charts are.
+- Fixed: scene capture returned no frames on ffmpeg 9 (`-vsync` was removed; now `-fps_mode`).
+- Duplicate filter loosened (0.92 to 0.98): on 20 minutes of webinar it keeps 13 distinct screens instead of 7.
+
+Batch a folder with pictures:
+
+    python cli_batch_convert.py <folder> --output <folder> --only video --deep-video

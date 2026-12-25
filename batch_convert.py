@@ -128,7 +128,7 @@ class BatchSummary:
 
 
 def _run_job_on_copy(source: Path, kind: str, deep_video: bool,
-                      translate_to_english: bool) -> tuple[bool, str]:
+                      translate_to_english: bool, assets: dict | None = None) -> tuple[bool, str]:
     """Copies source into a real scratch temp dir, runs the real app.py
     job function on the COPY, returns (success, markdown_or_error). The
     job function's own cleanup deletes the copy — the original source is
@@ -139,7 +139,7 @@ def _run_job_on_copy(source: Path, kind: str, deep_video: bool,
         shutil.copy2(source, work_copy)
 
         job_id = _make_job(f"batch_{kind}")
-        options = {"translate_to_english": translate_to_english}
+        options = {"translate_to_english": translate_to_english, **(assets or {})}
         if kind == "audio":
             _run_audio_job(job_id, str(work_copy), options)
         elif kind == "video" and deep_video:
@@ -215,7 +215,9 @@ def convert_one(
             elif not check_whisper()["available"]:
                 ok, content = False, "whisper not installed (pip install faster-whisper)"
             else:
-                ok, content = _run_job_on_copy(source, "video", deep_video, translate_to_english)
+                frames = f"{out_path.stem}_frames"   # pictures sit beside the Markdown
+                assets = {"asset_dir": str(out_path.parent / frames), "asset_ref": frames} if deep_video else None
+                ok, content = _run_job_on_copy(source, "video", deep_video, translate_to_english, assets)
     except Exception as e:
         ok, content = False, f"{type(e).__name__}: {e}"
 
