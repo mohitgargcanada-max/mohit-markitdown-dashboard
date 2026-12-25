@@ -70,7 +70,7 @@ def main() -> None:
     parser.add_argument("--force", action="store_true",
                          help="Re-convert even if output already exists and is up to date")
     parser.add_argument("--deep-video", action="store_true",
-                         help="Full deep video analysis (frames + OCR + Claude Vision) instead of "
+                         help="Full deep video analysis (frames + OCR + chart reading (free model first, Claude last)) instead of "
                               "fast audio-only transcript. Real cost: much slower, and real "
                               "Anthropic API spend per video if Vision is used. Off by default.")
     parser.add_argument("--translate", action="store_true",

@@ -16,6 +16,8 @@ Pipeline (concurrent):
   Then: parallel OCR + Vision on final frame set
 """
 
+import crop
+import gpu_whisper
 import os
 import re
 import sys
@@ -33,7 +35,7 @@ import threading
 # ── Constants ─────────────────────────────────────────────────────────────────
 FRAME_INTERVAL_SEC  = 30     # fallback interval if Whisper produces no segments
 SCENE_THRESHOLD     = 0.35   # scene change sensitivity
-SSIM_THRESHOLD      = 0.92   # duplicate similarity threshold
+SSIM_THRESHOLD      = 0.98   # higher keeps more; charts on white look alike
 SSIM_SIZE           = (80, 45)  # tiny thumbnail for fast comparison
 OCR_MIN_WORDS       = 20     # frames with fewer OCR words also get Vision
 CLAUDE_MODEL        = "claude-sonnet-4-6"
@@ -120,8 +122,7 @@ def get_video_duration(video_path: str) -> float:
 def _detect_gpu() -> tuple[bool, str]:
     """Returns (has_gpu, device_string) for faster-whisper."""
     try:
-        import torch
-        if torch.cuda.is_available():
+        if gpu_whisper.has_gpu():
             return True, "cuda"
     except ImportError:
         pass
@@ -181,11 +182,10 @@ def transcribe_and_get_segments(
 
     # faster-whisper
     try:
-        from faster_whisper import WhisperModel
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
-        raw_segs, info = model.transcribe(
+        raw_segs, info = gpu_whisper.transcribe(
             audio_path,
             task="translate" if translate_to_english else "transcribe",
+            cpu_size=model_size,
             beam_size=3 if model_size == "tiny" else 5,
             vad_filter=True,           # skip silent sections — faster
             vad_parameters={"min_silence_duration_ms": 500}
@@ -310,7 +310,7 @@ def extract_keyframes_fast(
         r = subprocess.run(
             ["ffmpeg", "-y", "-i", video_path,
              "-vf", vf_filter,
-             "-vsync", "vfr",
+             "-fps_mode", "vfr",
              "-q:v", "3",
              os.path.join(combined_dir, "frame_%08d.jpg")],
             capture_output=True, text=True, timeout=PROCESS_TIMEOUT
@@ -489,13 +489,14 @@ def vision_frames_parallel(
     progress_cb=None,
     api_key: str = "",
     vision_mode: str = "smart",
-    focus_prompt: str = ""
+    focus_prompt: str = "",
+    describe=None
 ) -> list[str]:
     """
     Run Claude Vision on all frames in parallel using ThreadPoolExecutor.
     Returns list of description strings. Skips all calls if no api_key.
     """
-    if not api_key or vision_mode == "never":
+    if not (api_key or describe) or vision_mode == "never":
         return [""] * len(frames)   # no key — skip all Vision calls
 
     descriptions = [""] * len(frames)
@@ -505,7 +506,19 @@ def vision_frames_parallel(
 
     def _task(i, frame_item, ocr_text):
         ts_str = fmt_ts(frame_item[0])
-        desc   = _vision_one(frame_item[1], ts_str, ocr_text, video_context, api_key, focus_prompt)
+        if describe:
+            prompt = (f"Frame at {ts_str}. {video_context}\nOn-screen text: {ocr_text[:600]}\n"
+                      "Write concise study notes on the shared content only: title, bullet text, tables. "
+                      "For a price chart give ticker, timeframe, price range, key levels, moving averages, "
+                      "bar type (price bars or candlesticks), pattern, volume and every annotation with its "
+                      "numbers copied exactly. Write [unclear] for any digit you cannot read. "
+                      "Do not describe the meeting app, taskbar, chat, webcam or page layout. " + focus_prompt)
+            try:
+                desc = describe(frame_item[1], prompt)
+            except Exception as e:
+                desc = f"[Vision failed: {e}]"
+        else:
+            desc = _vision_one(frame_item[1], ts_str, ocr_text, video_context, api_key, focus_prompt)
         with lock:
             completed[0] += 1
             if progress_cb and completed[0] % 5 == 0:
@@ -551,7 +564,8 @@ def build_markdown_report(
     frame_data: list[tuple]  = None,
     descriptions: list[str]  = None,
     ocr_results: list[tuple] = None,
-    focus_prompt: str = ""
+    focus_prompt: str = "",
+    image_refs: list[str] = None
 ) -> str:
     lines = []
     lines.append(f"# Video Analysis: {filename}\n")
@@ -589,6 +603,8 @@ def build_markdown_report(
             desc     = descriptions[i] if descriptions else ""
 
             lines.append(f"### {src_tag} [{ts_str}]")
+            if image_refs:
+                lines.append(f"![Frame at {ts_str}](<{image_refs[i]}>)\n")
 
             if ocr_text and ocr_wc >= OCR_MIN_WORDS:
                 trimmed = ocr_text[:1000] + ("\n...[truncated]" if len(ocr_text) > 1000 else "")
@@ -633,7 +649,10 @@ def analyze_video(
     end_sec: float | None = None,
     transcript_segments: list[TranscriptSegment] | None = None,
     transcript_language: str = "",
-    translate_to_english: bool = False
+    translate_to_english: bool = False,
+    describe=None,
+    asset_dir: str = "",
+    asset_ref: str = ""
 ) -> VideoAnalysisResult:
     """
     Fast parallel pipeline:
@@ -776,6 +795,10 @@ def analyze_video(
             return result
 
         # ── SSIM deduplication ────────────────────────────────────────────────
+        p("Cropping frames to the shared screen...", 37)
+        with ThreadPoolExecutor(max_workers=8) as ex:   # before dedup: chat scrolling is not a new screen
+            cropped = sum(1 for box in ex.map(crop.crop_to_shared_screen, [f[1] for f in raw_frames]) if box)
+        p(f"Cropped {cropped}/{len(raw_frames)} frames", 38)
         p(f"Deduplicating {len(raw_frames)} frames...", 38)
         deduped, removed = deduplicate_frames(raw_frames)
         limited, budget_removed = limit_frame_budget(deduped, max_frames)
@@ -793,7 +816,7 @@ def analyze_video(
         p(f"OCR done: {ocr_hits}/{len(deduped)} frames have significant text", 44)
 
         # ── Parallel Vision ───────────────────────────────────────────────────
-        p(f"Running Claude Vision on {len(deduped)} frames in {vision_mode} mode...", 45)
+        p(f"Reading {len(deduped)} frames in {vision_mode} mode...", 45)
         video_context = f"Video: {filename}"
         if focus_prompt:
             video_context += f" | Focus: {focus_prompt}"
@@ -802,19 +825,29 @@ def analyze_video(
             progress_cb=lambda msg, pct: p(msg, pct),
             api_key=api_key,
             vision_mode=vision_mode,
-            focus_prompt=focus_prompt
+            focus_prompt=focus_prompt,
+            describe=describe
         )
         result.vision_calls = sum(1 for d in descriptions if d and not d.startswith("[Vision failed"))
         p(f"Vision done: {result.vision_calls} frames analysed", 68)
 
         # ── Build report ──────────────────────────────────────────────────────
         p("Assembling Markdown report...", 90)
+        image_refs = None
+        if asset_dir:                      # keep the pictures; work_dir is deleted below
+            os.makedirs(asset_dir, exist_ok=True)
+            image_refs = []
+            for ts, fpath, _ in deduped:
+                name = f"frame_{int(ts * 100):010d}.jpg"
+                shutil.copy2(fpath, os.path.join(asset_dir, name))
+                image_refs.append(f"{asset_ref}/{name}")
         result.markdown = build_markdown_report(
             result, filename,
             frame_data=deduped,
             descriptions=descriptions,
             ocr_results=ocr_results,
-            focus_prompt=focus_prompt
+            focus_prompt=focus_prompt,
+            image_refs=image_refs
         )
         result.success = True
         p("Done!", 100)

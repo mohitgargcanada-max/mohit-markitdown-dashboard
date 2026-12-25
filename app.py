@@ -45,10 +45,16 @@ _vision_settings = {
     # 2026-07-28: per-provider on/off, independent of whether a key is
     # saved — lets you flip a tier off without deleting/retyping its key.
     # Persisted to .env (VISION_<NAME>_ENABLED) so it survives restarts.
-    "enabled": {"openrouter": True, "gemini": True, "claude": True},
+    "enabled": {"local": True, "openrouter": True, "gemini": True, "claude": True},
 }
 
-_OPENROUTER_VISION_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+_OPENROUTER_VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+# free models are rate limited or down often, so try several
+_OPENROUTER_FREE_MODELS = (_OPENROUTER_VISION_MODEL, "google/gemma-4-31b-it:free",
+                           "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free")
+
+import local_vision
+import second_reading
 
 def _load_env():
     """Load API keys from .env file and environment variables."""
@@ -232,9 +238,8 @@ def make_markitdown():
 def transcribe_audio_file(audio_path: str, translate_to_english: bool = False) -> tuple[bool, str]:
     task_label = "English Translation" if translate_to_english else "Transcript"
     try:
-        from faster_whisper import WhisperModel
-        model = WhisperModel("base", device="cpu", compute_type="int8")
-        segments, info = model.transcribe(
+        import gpu_whisper
+        segments, info = gpu_whisper.transcribe(
             audio_path,
             beam_size=5,
             task="translate" if translate_to_english else "transcribe",
@@ -682,6 +687,7 @@ def _vision_describe_page(
     gemini_key: str = "",
     page_type: str = "unknown",
     openrouter_key: str = "",
+    prompt: str = "",
 ) -> tuple[str, str]:
     """
     Cascade vision (reordered 2026-07-24): free OpenRouter/Nemotron primary
@@ -700,20 +706,33 @@ def _vision_describe_page(
     primary_out = ""
     primary_source = ""
 
+    # ── Path 0: this machine's GPU ──
+    if enabled.get("local", True) and local_vision.available():
+        try:
+            primary_out = local_vision.describe(img_b64, prompt or f"Extract page {page_num + 1} as Markdown. Visible evidence only.")
+            primary_source = "local"
+            if primary_out and not _needs_claude_review(primary_out, page_type):
+                return primary_out, "local"
+        except Exception:
+            pass
+
     # ── Path 1: OpenRouter/Nemotron primary (free) ──
     if openrouter_key and primary == "openrouter" and enabled.get("openrouter", True):
-        try:
-            primary_out = _call_openrouter_vision(img_b64, page_num, openrouter_key)
-            if primary_out and not _needs_claude_review(primary_out, page_type):
-                return primary_out, "openrouter"
-            primary_source = "openrouter"
-        except Exception:
-            pass  # real risk on a free tier — fall through to reviewer below
+        for free_model in _OPENROUTER_FREE_MODELS:
+            try:
+                out = _call_openrouter_vision(img_b64, page_num, openrouter_key, prompt=prompt, model=free_model)
+            except Exception:
+                continue              # rate limited or down: next free model
+            if out:
+                if not _needs_claude_review(out, page_type):
+                    return out, "openrouter"
+                primary_out, primary_source = out, "openrouter"
+                break
 
     # ── Path 2: Gemini reviewer (cheap) — reviews weak/failed primary ──
     if gemini_key and reviewer == "gemini" and enabled.get("gemini", True):
         try:
-            gemini_out = _call_gemini_vision(img_b64, page_num, gemini_key)
+            gemini_out = _call_gemini_vision(img_b64, page_num, gemini_key, prompt=prompt)
             if gemini_out:
                 source = f"{primary_source}+gemini" if primary_source else "gemini"
                 return gemini_out, source
@@ -726,7 +745,7 @@ def _vision_describe_page(
     if api_key and enabled.get("claude", True):
         try:
             claude_out = _call_claude_vision(img_b64, page_num, api_key,
-                                              gemini_draft=primary_out)
+                                              gemini_draft=primary_out, prompt=prompt)
             if claude_out:
                 source = f"{primary_source}+claude" if primary_source else "claude"
                 return claude_out, source
@@ -1399,6 +1418,14 @@ def _model_book_vision_page(
 
     enabled = _vision_settings.get("enabled", {})
 
+    if enabled.get("local", True) and local_vision.available():
+        try:
+            local_out = local_vision.describe(img_b64, prompt)
+            if local_out and not _needs_model_book_review(local_out):
+                return local_out, "local"
+        except Exception:
+            pass
+
     primary_out = ""
     primary_source = ""
     if openrouter_key and enabled.get("openrouter", True):
@@ -1512,7 +1539,7 @@ def convert_pdf_model_book(
             for item in lines:
                 page_md.append(f"| `{item['bbox']}` | {_md_cell(item['text'])} |")
 
-        if is_chart and (api_key or gemini_key):
+        if is_chart and (api_key or gemini_key or local_vision.available()):
             try:
                 p(f"Model Book: vision page {idx + 1}/{page_count}...")
                 desc, source = _model_book_vision_page(
@@ -2609,6 +2636,30 @@ def _run_document_batch_job(job_id: str, doc_paths: list[str], filenames: list[s
 
 
 # ── Background: deep video analysis ──────────────────────────────────────────
+def _video_vision_options(job_id: str, options: dict) -> dict:
+    """Frames go through the same free-first cascade as PDF pages, and are kept."""
+    def describe(image_path, prompt):
+        from video_analyzer import image_to_base64
+        text, source = _vision_describe_page(
+            image_to_base64(image_path), 0, _api_key, _gemini_api_key,
+            openrouter_key=_openrouter_api_key, prompt=prompt)
+        if not text:
+            return ""
+        result = f"{text} _(read by {source})_"
+        if source == "local" and second_reading.needed(text):
+            result += second_reading.block(image_path, prompt)
+        return result
+
+    out = dict(options or {})
+    out.setdefault("asset_dir", str(_job_dir(job_id) / "model_book_assets"))
+    out.setdefault("asset_ref", f"/api/job-asset/{job_id}/model_book_assets")
+    if _openrouter_api_key or _gemini_api_key or _api_key or local_vision.available():
+        out["describe"] = describe
+        if out.get("vision_mode", "smart") == "smart":   # "smart" skips text-heavy frames, i.e. charts
+            out["vision_mode"] = "all"
+    return out
+
+
 def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options: dict = None):
     from video_analyzer import analyze_video
 
@@ -2618,7 +2669,7 @@ def _run_deep_analysis_job(job_id: str, video_path: str, filename: str, options:
     try:
         result = analyze_video(
             video_path, filename, progress_callback=progress,
-            api_key=_api_key, **(options or {})
+            api_key=_api_key, **_video_vision_options(job_id, options)
         )
         if result.success:
             stats = {
@@ -2723,7 +2774,7 @@ def _run_youtube_job(job_id: str, url: str, options: dict = None):
             api_key=_api_key,
             transcript_segments=transcript_segments,
             transcript_language=transcript_language,
-            **options
+            **_video_vision_options(job_id, options)
         )
         if result.success:
             stats = {
