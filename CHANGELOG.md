@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1 - 2026-12-24
+
+- Chart reading runs on the local GPU first (`muse-glimmer-1.5` through Ollama, `local_vision.py`). Cloud models are used only when the local answer is missing or weak, Claude last.
+- Whisper is unloaded before the local model is used; both do not fit a 24 GB card.
+- Free OpenRouter tier tries three models in turn.
+
 ## v2.0 (GPU) - 2026-12-24
 
 - Whisper runs on an NVIDIA GPU (large-v3, batched) for both plain and deep video paths; CPU is only a fallback. One module decides: `gpu_whisper.py`. `av<17` pinned.

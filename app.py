@@ -45,10 +45,15 @@ _vision_settings = {
     # 2026-07-28: per-provider on/off, independent of whether a key is
     # saved — lets you flip a tier off without deleting/retyping its key.
     # Persisted to .env (VISION_<NAME>_ENABLED) so it survives restarts.
-    "enabled": {"openrouter": True, "gemini": True, "claude": True},
+    "enabled": {"local": True, "openrouter": True, "gemini": True, "claude": True},
 }
 
-_OPENROUTER_VISION_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+_OPENROUTER_VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+# free models are rate limited or down often, so try several
+_OPENROUTER_FREE_MODELS = (_OPENROUTER_VISION_MODEL, "google/gemma-4-31b-it:free",
+                           "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free")
+
+import local_vision
 
 def _load_env():
     """Load API keys from .env file and environment variables."""
@@ -700,15 +705,28 @@ def _vision_describe_page(
     primary_out = ""
     primary_source = ""
 
+    # ── Path 0: this machine's GPU ──
+    if enabled.get("local", True) and local_vision.available():
+        try:
+            primary_out = local_vision.describe(img_b64, prompt or f"Extract page {page_num + 1} as Markdown. Visible evidence only.")
+            primary_source = "local"
+            if primary_out and not _needs_claude_review(primary_out, page_type):
+                return primary_out, "local"
+        except Exception:
+            pass
+
     # ── Path 1: OpenRouter/Nemotron primary (free) ──
     if openrouter_key and primary == "openrouter" and enabled.get("openrouter", True):
-        try:
-            primary_out = _call_openrouter_vision(img_b64, page_num, openrouter_key, prompt=prompt)
-            if primary_out and not _needs_claude_review(primary_out, page_type):
-                return primary_out, "openrouter"
-            primary_source = "openrouter"
-        except Exception:
-            pass  # real risk on a free tier — fall through to reviewer below
+        for free_model in _OPENROUTER_FREE_MODELS:
+            try:
+                out = _call_openrouter_vision(img_b64, page_num, openrouter_key, prompt=prompt, model=free_model)
+            except Exception:
+                continue              # rate limited or down: next free model
+            if out:
+                if not _needs_claude_review(out, page_type):
+                    return out, "openrouter"
+                primary_out, primary_source = out, "openrouter"
+                break
 
     # ── Path 2: Gemini reviewer (cheap) — reviews weak/failed primary ──
     if gemini_key and reviewer == "gemini" and enabled.get("gemini", True):
@@ -1399,6 +1417,14 @@ def _model_book_vision_page(
 
     enabled = _vision_settings.get("enabled", {})
 
+    if enabled.get("local", True) and local_vision.available():
+        try:
+            local_out = local_vision.describe(img_b64, prompt)
+            if local_out and not _needs_model_book_review(local_out):
+                return local_out, "local"
+        except Exception:
+            pass
+
     primary_out = ""
     primary_source = ""
     if openrouter_key and enabled.get("openrouter", True):
@@ -1512,7 +1538,7 @@ def convert_pdf_model_book(
             for item in lines:
                 page_md.append(f"| `{item['bbox']}` | {_md_cell(item['text'])} |")
 
-        if is_chart and (api_key or gemini_key):
+        if is_chart and (api_key or gemini_key or local_vision.available()):
             try:
                 p(f"Model Book: vision page {idx + 1}/{page_count}...")
                 desc, source = _model_book_vision_page(
@@ -2621,7 +2647,7 @@ def _video_vision_options(job_id: str, options: dict) -> dict:
     out = dict(options or {})
     out.setdefault("asset_dir", str(_job_dir(job_id) / "model_book_assets"))
     out.setdefault("asset_ref", f"/api/job-asset/{job_id}/model_book_assets")
-    if _openrouter_api_key or _gemini_api_key or _api_key:
+    if _openrouter_api_key or _gemini_api_key or _api_key or local_vision.available():
         out["describe"] = describe
         if out.get("vision_mode", "smart") == "smart":   # "smart" skips text-heavy frames, i.e. charts
             out["vision_mode"] = "all"

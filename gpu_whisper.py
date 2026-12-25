@@ -28,3 +28,11 @@ def transcribe(path: str, task: str, cpu_size: str = "base", **options):
     from faster_whisper import BatchedInferencePipeline
     pipeline = BatchedInferencePipeline(_model("large-v3", "cuda", "float16"))
     return pipeline.transcribe(path, task=task, batch_size=16, without_timestamps=False, **options)
+
+
+def release() -> None:
+    """Drop the loaded Whisper models so another model can use the GPU."""
+    if _model.cache_info().currsize:
+        _model.cache_clear()
+        import gc
+        gc.collect()

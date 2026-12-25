@@ -1,5 +1,7 @@
 # MarkItDown Dashboard
 
+> **GPU edition (v2).** Whisper and chart reading run on a local NVIDIA GPU (tested on a 24 GB card); cloud models are a fallback. Install [Ollama](https://ollama.com), then `ollama pull muse-glimmer-1.5`. See [CHANGELOG.md](CHANGELOG.md). The CPU edition is [mohit-markitdown-dashboard](https://github.com/mohitgargcanada-max/mohit-markitdown-dashboard).
+
 A local web application that converts documents, audio, and video into clean Markdown. Runs entirely on your machine — no cloud required for core features.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the CPU-first design rules, backend routing notes, and MinerU-inspired hardening decisions.
