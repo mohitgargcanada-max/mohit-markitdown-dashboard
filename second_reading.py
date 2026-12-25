@@ -57,7 +57,7 @@ PROMPT = ("Transcribe the slide or chart: title, bullets, tables, every label an
 def backfill(md_path: Path) -> tuple[int, int]:
     """Add second readings to a finished video file. Safe to run again."""
     head, sep, tail = md_path.read_text(encoding="utf-8").partition("## Full Transcript")
-    parts = re.split(r"(?m)^(?=#{2,3} )", head)
+    parts = re.split(r"(?m)^(?=### \S+ \[\d|## Slide \d+\s*$)", head)
     wanted = done = 0
     for i, part in enumerate(parts):
         image = re.search(r"!\[(?:Frame|Slide)[^\]]*\]\(<(.+?)>\)", part)
