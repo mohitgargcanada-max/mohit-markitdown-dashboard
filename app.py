@@ -232,9 +232,8 @@ def make_markitdown():
 def transcribe_audio_file(audio_path: str, translate_to_english: bool = False) -> tuple[bool, str]:
     task_label = "English Translation" if translate_to_english else "Transcript"
     try:
-        from faster_whisper import WhisperModel
-        model = WhisperModel("base", device="cpu", compute_type="int8")
-        segments, info = model.transcribe(
+        import gpu_whisper
+        segments, info = gpu_whisper.transcribe(
             audio_path,
             beam_size=5,
             task="translate" if translate_to_english else "transcribe",
