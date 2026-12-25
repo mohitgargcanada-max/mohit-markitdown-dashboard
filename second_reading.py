@@ -14,6 +14,32 @@ _failures: dict[str, int] = {}
 _resting: dict[str, float] = {}
 
 
+_NUMBER = re.compile(r"\$?(\d[\d,]*(?:\.\d+)?)[MKB%]?")
+_GAP = re.compile(r"[\s,;|/\[\]*•`-]*")
+
+
+def strip_scales(text: str) -> str:
+    """Replace 6+ evenly spaced numbers in a row: a chart axis, which cloud models tend to invent.
+
+    Real tables are not evenly spaced. Runs of calendar years are kept.
+    """
+    found = [(m.start(), m.end(), float(m.group(1).replace(",", ""))) for m in _NUMBER.finditer(text)]
+    cuts, i = [], 0
+    while i + 1 < len(found):
+        step, j = found[i + 1][2] - found[i][2], i
+        while (j + 1 < len(found) and step and abs(found[j + 1][2] - found[j][2] - step) < 1e-6
+               and _GAP.fullmatch(text, found[j][1], found[j + 1][0])):
+            j += 1
+        if j - i + 1 >= 6 and not all(1900 <= n <= 2100 and n == int(n) for _, _, n in found[i:j + 1]):
+            cuts.append((found[i][0], found[j][1]))
+            i = j + 1
+        else:
+            i += 1
+    for start, end in reversed(cuts):
+        text = text[:start] + "[scale not readable]" + text[end:]
+    return text
+
+
 def needed(text: str) -> bool:
     return text.count("[unclear]") >= MIN_UNCLEAR
 
@@ -28,12 +54,13 @@ def read(image_path: str, prompt: str) -> tuple[str, str]:
                       for m in app._OPENROUTER_FREE_MODELS]
     if app._gemini_api_key:
         providers.append(("gemini", lambda b: app._call_gemini_vision(b, 0, app._gemini_api_key, prompt=prompt)))
+    prompt += " Do not list price or volume axis scale values."
     img = image_to_base64(image_path)
     for name, call in providers:
         if time.time() < _resting.get(name, 0):
             continue
         try:
-            out = call(img)
+            out = strip_scales(call(img) or "")
         except Exception:
             out = ""
         if out:
