@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-MIN_UNCLEAR = 3          # one [unclear] is often just a timeframe the slide never shows
+MIN_UNCLEAR = 1
 _failures: dict[str, int] = {}
 _resting: dict[str, float] = {}
 
@@ -57,10 +57,10 @@ PROMPT = ("Transcribe the slide or chart: title, bullets, tables, every label an
 def backfill(md_path: Path) -> tuple[int, int]:
     """Add second readings to a finished video file. Safe to run again."""
     head, sep, tail = md_path.read_text(encoding="utf-8").partition("## Full Transcript")
-    parts = re.split(r"(?m)^(?=### )", head)
+    parts = re.split(r"(?m)^(?=#{2,3} )", head)
     wanted = done = 0
     for i, part in enumerate(parts):
-        image = re.search(r"!\[Frame[^\]]*\]\(<(.+?)>\)", part)
+        image = re.search(r"!\[(?:Frame|Slide)[^\]]*\]\(<(.+?)>\)", part)
         mark = re.search(r"_\(read by [^)]*\)_", part)
         if not image or not mark or "**Second reading" in part or not needed(part):
             continue

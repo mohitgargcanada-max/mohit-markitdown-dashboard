@@ -2,7 +2,7 @@
 
 ## v2.3 - 2026-12-24
 
-- A frame with 3 or more [unclear] marks gets a second reading from the free cloud models (OpenRouter list, then Gemini), added under the local text and marked not verified. Claude is not used for this step.
+- A frame or slide with any [unclear] mark gets a second reading from the free cloud models (OpenRouter list, then Gemini), added under the local text and marked not verified. Claude is not used for this step.
 - `python second_reading.py <folder>` adds the same to already converted files.
 
 ## v2.2 - 2026-12-24
