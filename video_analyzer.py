@@ -16,6 +16,7 @@ Pipeline (concurrent):
   Then: parallel OCR + Vision on final frame set
 """
 
+import crop
 import gpu_whisper
 import os
 import re
@@ -507,9 +508,11 @@ def vision_frames_parallel(
         ts_str = fmt_ts(frame_item[0])
         if describe:
             prompt = (f"Frame at {ts_str}. {video_context}\nOn-screen text: {ocr_text[:600]}\n"
-                      "Describe what is shown. For a price chart give ticker, timeframe, price range, "
-                      "key levels, moving averages, pattern, volume and every annotation. "
-                      "Use visible evidence only. " + focus_prompt)
+                      "Write concise study notes on the shared content only: title, bullet text, tables. "
+                      "For a price chart give ticker, timeframe, price range, key levels, moving averages, "
+                      "bar type (price bars or candlesticks), pattern, volume and every annotation with its "
+                      "numbers copied exactly. Write [unclear] for any digit you cannot read. "
+                      "Do not describe the meeting app, taskbar, chat, webcam or page layout. " + focus_prompt)
             try:
                 desc = describe(frame_item[1], prompt)
             except Exception as e:
@@ -792,6 +795,10 @@ def analyze_video(
             return result
 
         # ── SSIM deduplication ────────────────────────────────────────────────
+        p("Cropping frames to the shared screen...", 37)
+        with ThreadPoolExecutor(max_workers=8) as ex:   # before dedup: chat scrolling is not a new screen
+            cropped = sum(1 for box in ex.map(crop.crop_to_shared_screen, [f[1] for f in raw_frames]) if box)
+        p(f"Cropped {cropped}/{len(raw_frames)} frames", 38)
         p(f"Deduplicating {len(raw_frames)} frames...", 38)
         deduped, removed = deduplicate_frames(raw_frames)
         limited, budget_removed = limit_frame_budget(deduped, max_frames)

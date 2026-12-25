@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.2 - 2026-12-24
+
+- Frames are cropped to the shared screen before reading (`crop.py`), so meeting controls, chat and webcam are left out; frames with no clear light area stay whole.
+- The frame prompt asks for concise notes and exact numbers, with [unclear] for unreadable digits.
+
 ## v2.1 - 2026-12-24
 
 - Chart reading runs on the local GPU first (`muse-glimmer-1.5` through Ollama, `local_vision.py`). Cloud models are used only when the local answer is missing or weak, Claude last.
