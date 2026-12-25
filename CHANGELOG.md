@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3 - 2026-12-24
+
+- A frame with 3 or more [unclear] marks gets a second reading from the free cloud models (OpenRouter list, then Gemini), added under the local text and marked not verified. Claude is not used for this step.
+- `python second_reading.py <folder>` adds the same to already converted files.
+
 ## v2.2 - 2026-12-24
 
 - Frames are cropped to the shared screen before reading (`crop.py`), so meeting controls, chat and webcam are left out; frames with no clear light area stay whole.

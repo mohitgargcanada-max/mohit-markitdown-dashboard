@@ -54,6 +54,7 @@ _OPENROUTER_FREE_MODELS = (_OPENROUTER_VISION_MODEL, "google/gemma-4-31b-it:free
                            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free")
 
 import local_vision
+import second_reading
 
 def _load_env():
     """Load API keys from .env file and environment variables."""
@@ -2642,7 +2643,12 @@ def _video_vision_options(job_id: str, options: dict) -> dict:
         text, source = _vision_describe_page(
             image_to_base64(image_path), 0, _api_key, _gemini_api_key,
             openrouter_key=_openrouter_api_key, prompt=prompt)
-        return f"{text} _(read by {source})_" if text else ""
+        if not text:
+            return ""
+        result = f"{text} _(read by {source})_"
+        if source == "local" and second_reading.needed(text):
+            result += second_reading.block(image_path, prompt)
+        return result
 
     out = dict(options or {})
     out.setdefault("asset_dir", str(_job_dir(job_id) / "model_book_assets"))
